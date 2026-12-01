@@ -90,5 +90,12 @@ commit_parsers = [
     { message = '.*', group = "Other" },
 ]
 filter_commits = true
-tag_pattern = "v[0-9].*"
+# Strict semver tags only. The old calendar tags (v26.0.1.4) have four parts,
+# so git-cliff skips them.
+tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 sort_commits = "newest"
+
+[bump]
+# scripts/release-tag.sh --auto reads the next version from git-cliff. The
+# first release of a repo with no semver tag is v0.1.0.
+initial_tag = "v0.1.0"

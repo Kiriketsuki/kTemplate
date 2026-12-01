@@ -1,0 +1,25 @@
+name: CI
+
+# Core checks module. scripts/ci-modules.sh installs this caller. The job runs
+# the PR title check, actionlint and the repo check command in one runner.
+
+on:
+    pull_request:
+        branches:
+            - main
+    push:
+        branches:
+            - main
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    checks:
+        uses: Kiriketsuki/kTemplate/.github/workflows/reusable-checks.yml@KTEMPLATE_REF
+        permissions:
+            contents: read

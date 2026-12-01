@@ -1,5 +1,10 @@
 name: Issue Branch Handler
 
+# Legacy, opt-in module. The default path is the local helper
+# scripts/issue-branch.sh, which makes the branch in under 2 seconds. Install
+# this handler with scripts/ci-modules.sh enable issue-branch-handler only when a repo
+# wants the server to make branches and draft PRs.
+#
 # Makes the branch and the draft PR for an issue when someone adds the
 # start label. A new issue gets no branch, so it can wait with no branch
 # until work begins. The issue also needs one type label: epic, feature,
@@ -131,19 +136,14 @@ jobs:
                         }
                       `;
 
-                      // An issue created with the start label starts the workflow
-                      // before the sub-issue link exists. A feature or task that is
-                      // less than 60 seconds old waits up to 60 seconds for the link.
-                      const isChild = prefix === 'feature' || prefix === 'task';
-                      const ageMs = Date.now() - Date.parse(context.payload.issue.created_at);
-                      // With BRANCH_BASE set to main, the parent branch is never the
-                      // base, so the handler does not wait for the link.
+                      // The handler reads the parent link once and never polls. Link
+                      // the parent before you add the start label. With BRANCH_BASE
+                      // set to main, the parent branch is never the base, so the
+                      // handler skips the query.
                       const baseIsMain = (process.env.BRANCH_BASE || '').trim().toLowerCase() === 'main';
-                      const tries = isChild && ageMs < 60000 && !baseIsMain ? 7 : 1;
                       let parent = null;
 
-                      for (let i = 0; i < tries && parent === null; i++) {
-                        if (i > 0) await new Promise(resolve => setTimeout(resolve, 10000));
+                      if (!baseIsMain) {
                         try {
                           const result = await github.graphql(query, {
                             owner: context.repo.owner,
@@ -208,30 +208,30 @@ jobs:
                   if [ -n "$BRANCH_OFF_OVERRIDE" ]; then
                     if git ls-remote --heads origin "$BRANCH_OFF_OVERRIDE" | grep -q "$BRANCH_OFF_OVERRIDE"; then
                       echo "Using explicit Branch off override: $BRANCH_OFF_OVERRIDE"
-                      echo "BASE_BRANCH=$BRANCH_OFF_OVERRIDE" >> $GITHUB_ENV
-                      echo "BASE_SOURCE=override" >> $GITHUB_ENV
+                      echo "BASE_BRANCH=$BRANCH_OFF_OVERRIDE" >> "$GITHUB_ENV"
+                      echo "BASE_SOURCE=override" >> "$GITHUB_ENV"
                       exit 0
                     else
                       echo "::warning::Branch off override '$BRANCH_OFF_OVERRIDE' does not exist on origin. Falling back to hierarchy/main."
-                      echo "BASE_OVERRIDE_MISSING=$BRANCH_OFF_OVERRIDE" >> $GITHUB_ENV
+                      echo "BASE_OVERRIDE_MISSING=$BRANCH_OFF_OVERRIDE" >> "$GITHUB_ENV"
                     fi
                   fi
 
                   BASE_MODE=$(printf '%s' "$BRANCH_BASE" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
                   if [ "$BASE_MODE" == "main" ]; then
-                    echo "BASE_BRANCH=main" >> $GITHUB_ENV
-                    echo "BASE_SOURCE=variable" >> $GITHUB_ENV
+                    echo "BASE_BRANCH=main" >> "$GITHUB_ENV"
+                    echo "BASE_SOURCE=variable" >> "$GITHUB_ENV"
                     echo "The BRANCH_BASE repo variable is main. Every branch starts from main."
                     exit 0
                   fi
 
                   if [ "$CURRENT_PREFIX" == "epic" ] || [ "$CURRENT_PREFIX" == "hotfix" ]; then
-                    echo "BASE_BRANCH=main" >> $GITHUB_ENV
-                    echo "BASE_SOURCE=hierarchy" >> $GITHUB_ENV
+                    echo "BASE_BRANCH=main" >> "$GITHUB_ENV"
+                    echo "BASE_SOURCE=hierarchy" >> "$GITHUB_ENV"
                     echo "$CURRENT_PREFIX branches always target main."
                   elif [ "$CURRENT_PREFIX" == "bug" ]; then
-                    echo "BASE_BRANCH=main" >> $GITHUB_ENV
-                    echo "BASE_SOURCE=hierarchy" >> $GITHUB_ENV
+                    echo "BASE_BRANCH=main" >> "$GITHUB_ENV"
+                    echo "BASE_SOURCE=hierarchy" >> "$GITHUB_ENV"
                     echo "Bug branches target main."
                   elif [ "$PARENT_EXISTS" == "true" ]; then
                     PARENT_BRANCH="$PARENT_BRANCH_NAME"
@@ -239,17 +239,17 @@ jobs:
 
                     if git ls-remote --heads origin "$PARENT_BRANCH" | grep -q "$PARENT_BRANCH"; then
                       echo "Parent branch exists."
-                      echo "BASE_BRANCH=$PARENT_BRANCH" >> $GITHUB_ENV
-                      echo "BASE_SOURCE=parent" >> $GITHUB_ENV
+                      echo "BASE_BRANCH=$PARENT_BRANCH" >> "$GITHUB_ENV"
+                      echo "BASE_SOURCE=parent" >> "$GITHUB_ENV"
                     else
                       echo "Parent branch $PARENT_BRANCH does not exist. Falling back to main."
-                      echo "BASE_BRANCH=main" >> $GITHUB_ENV
-                      echo "BASE_SOURCE=fallback" >> $GITHUB_ENV
+                      echo "BASE_BRANCH=main" >> "$GITHUB_ENV"
+                      echo "BASE_SOURCE=fallback" >> "$GITHUB_ENV"
                     fi
                   else
                     echo "No parent issue. Base branch is main."
-                    echo "BASE_BRANCH=main" >> $GITHUB_ENV
-                    echo "BASE_SOURCE=default" >> $GITHUB_ENV
+                    echo "BASE_BRANCH=main" >> "$GITHUB_ENV"
+                    echo "BASE_SOURCE=default" >> "$GITHUB_ENV"
                   fi
 
             - name: Sanitize branch name
@@ -275,8 +275,8 @@ jobs:
                   # Check if branch already exists
                   if git ls-remote --heads origin "$BRANCH_NAME" | grep -q "$BRANCH_NAME"; then
                     echo "Branch $BRANCH_NAME already exists, skipping creation"
-                    echo "BRANCH_EXISTS=true" >> $GITHUB_ENV
-                    echo "BRANCH_NAME=$BRANCH_NAME" >> $GITHUB_ENV
+                    echo "BRANCH_EXISTS=true" >> "$GITHUB_ENV"
+                    echo "BRANCH_NAME=$BRANCH_NAME" >> "$GITHUB_ENV"
                     exit 0
                   fi
 
@@ -289,19 +289,19 @@ jobs:
 
                   if git push origin "$BRANCH_NAME"; then
                     echo "Branch created successfully"
-                    echo "BRANCH_EXISTS=false" >> $GITHUB_ENV
+                    echo "BRANCH_EXISTS=false" >> "$GITHUB_ENV"
                   else
                     git fetch origin --quiet
                     if git ls-remote --heads origin "$BRANCH_NAME" | grep -q "$BRANCH_NAME"; then
                       echo "Branch was created by another run"
-                      echo "BRANCH_EXISTS=true" >> $GITHUB_ENV
+                      echo "BRANCH_EXISTS=true" >> "$GITHUB_ENV"
                     else
                       echo "Failed to create branch"
                       exit 1
                     fi
                   fi
 
-                  echo "BRANCH_NAME=$BRANCH_NAME" >> $GITHUB_ENV
+                  echo "BRANCH_NAME=$BRANCH_NAME" >> "$GITHUB_ENV"
 
             - name: Create pull request
               if: github.event.action == 'labeled' && github.event.issue.state == 'open' && env.BRANCH_EXISTS == 'false'
@@ -329,7 +329,7 @@ jobs:
                         // Derive PR title from issue label
                         const issueTitle = context.payload.issue.title;
                         const prefix = '${{ steps.config.outputs.prefix }}';
-                        const prefixMap = { epic: 'epic', feature: 'feat', task: 'chore', bug: 'fix', hotfix: 'hotfix' };
+                        const prefixMap = { epic: 'feat', feature: 'feat', task: 'chore', bug: 'fix', hotfix: 'hotfix' };
                         const commitPrefix = prefixMap[prefix] || 'feat';
                         const strippedTitle = issueTitle.replace(/^\[(Epic|Feature|Task|Bug|Hotfix)\][:\s]*/i, '');
                         const prTitle = `${commitPrefix}: ${strippedTitle}`;

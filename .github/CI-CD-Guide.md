@@ -2,219 +2,206 @@
 
 ## Overview
 
-Year-prefixed semver (`YY.Major.Minor.Patch[hotfix]`) with automated version bumping, issue-to-branch automation, and GitHub release management.
+kTemplate uses trunk-based development. Every PR merges into `main` with a squash merge. A person releases with a semver tag `vX.Y.Z` on `main`. No merge changes a version, and no file holds the version. The tag is the only version record.
 
-## Workflows
+CI comes in modules. Each module is one thin caller in `.github/workflows/`. The caller calls a reusable workflow (`workflow_call`) in kTemplate. A module that is off has no file, so it starts no run and spends no runner minutes.
 
-| Workflow | Trigger | Purpose |
-|----------|---------|---------|
-| `version-validation.yml` | PR to `main` or `release` | Validate `VERSION` file format and uniqueness vs latest tag |
-| `version-bump.yml` | PR merged to `main` / direct push with `hotfix:` | Auto-increment version in `VERSION` file |
-| `manual-version-bump.yml` | `workflow_dispatch` | Manual bump (major/minor/patch) or year rollover |
-| `release.yml` | PR merged to `release` / push to `release` | Sync VERSION from main, create Git tag + GitHub Release |
-| `issue-branch-handler.yml` | `start` label added to an issue that has a type label | Create branch + draft PR + sub-issue parent tracking |
-| `deploy-docs.yml` | Push to `main` touching `docs/visual-explainer/**`, or `workflow_dispatch` | Build gallery index and push to `visual-explainer` branch for GitHub Pages |
+## Modules
 
-## VERSION File
+| Module | Caller trigger | Reusable workflow | Default |
+|---|---|---|---|
+| `ci` | PR to `main`, push to `main` | `reusable-checks.yml` | on |
+| `release` | Push of a tag `vX.Y.Z` or `vX.Y.Z-pre` | `reusable-release.yml` | on |
+| `ste-lint` | PR opened, edited or updated | `reusable-ste-lint.yml` | off |
+| `docker` | Push of a semver tag | `reusable-docker.yml` | off |
+| `npm` | Push of a semver tag | `reusable-npm.yml` | off |
+| `visual-explainer` | Push to `main` that changes `docs/visual-explainer/**`, or a manual run | `reusable-visual-explainer.yml` | off |
+| `issue-branch-handler` | The `start` label on an issue (legacy) | none, a full workflow | off |
 
-Located at the repository root. Single source of truth for the version.
+kTemplate itself runs `ci`, `release` and `ste-lint`.
 
-```text
-26.0.0.0
+### What each module does
+
+- `ci` runs one job. It checks the PR title against the Conventional Commits types. It runs `actionlint` on `.github/workflows/`. Then it runs the repo check command. The default command is `bash scripts/checks.sh all` when that file exists.
+- `release` checks that the tag is strict semver and that `main` holds the tag commit. It writes the notes with `git-cliff` from `cliff.toml` and makes the GitHub Release. A tag with a `-pre` part makes a prerelease.
+- `ste-lint` lints the PR title, the PR body, each commit message and each changed Markdown file with kilint.
+- `docker` builds the image and pushes the tags `X.Y.Z`, `X.Y` and `latest` to `ghcr.io`. A prerelease gets only its own tag.
+- `npm` sets the package version from the tag at publish time and publishes to GitHub Packages. A prerelease goes to the `next` dist-tag.
+- `visual-explainer` builds the gallery index and mirrors `docs/` to the `visual-explainer` branch for GitHub Pages.
+- `issue-branch-handler` is the old server-side branch handler. See [Legacy issue branch handler](#legacy-issue-branch-handler).
+
+## Turn modules on and off
+
+`scripts/ci-modules.sh` writes and removes the callers. The files in `.github/workflows/` are the only state.
+
+```bash
+scripts/ci-modules.sh list                 # show each module, on or off
+scripts/ci-modules.sh enable docker npm    # add the callers
+scripts/ci-modules.sh disable ste-lint     # remove the caller
+scripts/ci-modules.sh check                # fail if a caller drifts from its template
 ```
 
-**Format**: `YY.Major.Minor.Patch[Suffix]`
-- YY = two-digit year
-- Major = epics / large work units (resets Minor, Patch on increment)
-- Minor = features (resets Patch on increment)
-- Patch = tasks and bug fixes
-- Suffix = emergency hotfix letters (a, b, … z, aa, ab …). Rare.
+The caller templates live in `.github/ci-templates/`. After you edit a template, run `enable` again. The script rewrites the caller.
 
-## Branch Strategy
+### Set up a repo made from the template
 
-```
-main              ← protected
-release           ← production releases
-visual-explainer  ← GitHub Pages (managed by CI, do not commit to directly)
-epic/{n}-...      ← large work units (branch from main)
-hotfix/{n}-…      ← emergency fixes (branch from main)
-bug/{n}-…         ← bug fixes (branch from main)
-feature/{n}-…     ← features (branch from parent issue's branch, or main)
-task/{n}-…        ← tasks (branch from parent issue's branch, or main)
+A new repo copies all of kTemplate, which includes the reusable library. Run `init` once. It removes every caller and the library copy, then installs the modules you name.
+
+```bash
+scripts/ci-modules.sh init ci release --ref v1
 ```
 
-Base-branch hierarchy:
-- `epic`, `hotfix`, `bug` → `main`
-- `feature`, `task` → parent issue's branch when the issue is a sub-issue, else `main`
+Each caller then calls `Kiriketsuki/kTemplate/.github/workflows/reusable-*.yml@v1`. Without `--ref`, the callers pin `main`. Pin a release tag when kTemplate has one, so a kTemplate change cannot break your CI.
 
-Sub-issues automatically branch from their parent issue's branch via `issue-branch-handler.yml`. A per-issue `Branch off:` override can target any existing remote branch (see below).
+Each caller grants its own token permissions, because a reusable workflow cannot raise them. Each caller also holds the trigger filters, because `workflow_call` has none.
 
-## Version Bumping Rules
+### Version the library
 
-| Branch type merged → main | Bump |
-|---------------------------|------|
-| `epic/*` | Major +1, Minor → 0, Patch → 0 |
-| `feature/*` | Minor +1, Patch → 0 |
-| `task/*` or `bug/*` | Patch +1 |
-| `hotfix/*` or direct push with `hotfix:` in message | Suffix (a, b, … z, aa, ab …) |
+kTemplate releases the library with the same tag flow. Set the repo variable `MOVE_MAJOR_TAG` to `true` on kTemplate. Then each release moves the major tag, for example `v1`, to the new release. Callers that pin `@v1` get each compatible release. A breaking change to a reusable workflow input needs a new major version.
 
-On year change, the next bump resets to `YY.0.0.0` regardless of bump type.
-
-## Issue Hierarchy
-
-Each issue carries one of five type labels: `epic`, `feature`, `task`, `bug`, or `hotfix`.
-The label drives both the branch prefix and the base branch the handler picks.
+## Branches
 
 ```
-Epic (epic label)
-└── Feature (feature label, sub-issue of Epic)
-    └── Task (task label, sub-issue of Feature)
+main              <- protected, the only long-lived branch
+visual-explainer  <- GitHub Pages, written by CI only
+feature/{n}-...   <- one feature, one PR
+bug/{n}-...       <- one bug fix, from main
+hotfix/{n}-...    <- one urgent fix, from main
+task/{n}-...      <- a parallel task inside a feature, only for a worktree
+epic/{n}-...      <- an optional integration branch
 ```
 
-Bugs and hotfixes are standalone and always branch from `main`.
+The `release` branch is gone. Every branch starts from `main` unless you name another base.
 
-- Epic with the `start` label → branch `epic/{n}-...` from `main` and a draft PR
-- Feature, as a sub-issue of an Epic, with `start` → branch `feature/{n}-...` from the epic branch
-- Task, as a sub-issue of a Feature, with `start` → branch `task/{n}-...` from the feature branch
-- Bug with `start` → branch `bug/{n}-...` from `main`
-- Hotfix with `start` → branch `hotfix/{n}-...` from `main`
+## Make an issue branch
 
-The handler makes no branch when an issue opens. It makes the branch and the draft PR when someone adds the `start` label. An issue can wait for weeks with no branch. Start a parent before its children. If the parent branch does not exist, the handler uses `main` as the base. When `BRANCH_BASE` is `main`, every branch starts from `main` instead. The two labels can go on in either order. If a script links the parent more than 60 seconds after it creates the issue, add `start` after the link.
+`scripts/issue-branch.sh` makes the branch on your machine. It follows the rule `<type>/<issue>-<slug>`, cut to 100 bytes. The rule equals the legacy handler and the sKiss `BranchName` function, so sKiss claims, T3 worktrees and the handler agree on each name.
 
-`feature` and `task` branch from their parent issue's branch when sub-issue tracking is
-set. Otherwise they branch from `main`. `epic`, `bug`, and `hotfix` always branch from `main`.
-
-## Per-Issue Base Branch Override
-
-By default the issue handler picks the base branch from the branch-type
-hierarchy (`epic`/`hotfix`/`bug` → `main`, `feature`/`task` → parent
-issue's branch when sub-issue tracking is set, else `main`).
-
-You can override that on a per-issue basis with a **`Branch off:`** field.
-Each issue template includes the field with `main` prefilled. Change it
-to any existing remote branch name. The auto-created branch and
-draft PR then target that branch.
-
-```
-Branch off: feature/149-new-trip-flow
+```bash
+scripts/issue-branch.sh 42                                  # read the title and type with gh
+scripts/issue-branch.sh 42 --type feature --title "Add X"  # no network call
+scripts/issue-branch.sh 42 --worktree ../wt-42 --push       # a worktree, then push
+scripts/issue-branch.sh 42 --print                          # print the name only
 ```
 
-Use it to slot a sub-task into an in-flight feature branch.
-Then you do not reset the auto-created branch or retarget the PR by hand.
+| Option | Effect |
+|---|---|
+| `--title`, `--type` | Skip the `gh` call. The type is `epic`, `feature`, `task`, `bug` or `hotfix` |
+| `--base REF` | The start point. Default: `origin/main`, else `main` |
+| `--worktree DIR` | Make a git worktree instead of a switch |
+| `--fetch` | Fetch the base branch first |
+| `--push` | Push the branch and set the upstream |
+| `-R OWNER/REPO` | The repo for the `gh` call |
 
-**Resolution order** (highest precedence first):
+Without `--title` and `--type`, the script reads the issue with one `gh` call. It picks the type from the labels in the order epic, feature, task, bug, hotfix. When the repo has `hierarchy.json`, the script maps skin labels such as `story` to their level ids first. The new branch tracks no upstream until you push it.
 
-1. Explicit `Branch off:` value in the issue body. If the named branch
-   exists on `origin`, it wins. If it does not exist, the handler logs a
-   warning comment on the issue and falls back to step 2.
-2. The `BRANCH_BASE` repo variable. When it is `main`, every branch starts from `main`, and the next steps do not apply.
-3. Sub-issue parent (`tracked-in`) branch. Applies to `feature` and `task`.
-4. Branch-type hierarchy default (`main` for epics/hotfixes/bugs, parent
-   or `main` for features/tasks).
+## Release
 
-The handler accepts two forms. The inline form is `Branch off: <branch>`
-on its own line in the issue body. The Issue Forms form is the
-`### Branch off` heading with the value on the next line.
-The handler reads placeholder values (`main`, `master`, `none`, `n/a`, `-`, `_No response_`)
-as "no override".
+1. Merge the PRs for the release into `main`.
+2. Check out `main` and pull.
+3. Run `scripts/release-tag.sh v1.4.0 --push`.
+4. Wait for the `Release` run. It makes the GitHub Release.
 
-The auto-created PR is opened with `base: ${BASE_BRANCH}`, so PR
-retargeting is automatic. You take no extra step.
+`scripts/release-tag.sh --auto --push` asks `git-cliff` for the next version from the Conventional Commits. The script needs `git-cliff` on PATH for `--auto`.
 
-## Base Branch Variable
+The script refuses a tag in these cases:
 
-The repo variable `BRANCH_BASE` sets where new branches start. Set it to `main` when each PR merges straight into `main`. The handler then bases every branch on `main`. A `Branch off:` override still wins. Leave the variable unset to keep the parent-branch rule.
+- The tag is not strict semver, such as `v1.2` or the old `v26.0.1.4`.
+- The work tree has changes, or HEAD is not on `main`.
+- HEAD differs from `origin/main`.
+- The tag exists, or it is not greater than the latest semver tag.
 
-Set the variable under **Settings → Secrets and variables → Actions → Variables**, or run this command:
+A person pushes the tag, because a tag that the workflow token pushes starts no other workflow. The `docker` and `npm` modules need that tag push.
+
+### Milestones
+
+When an open milestone title starts with the tag, for example `v0.3.0 Codex parity`, the release takes that title. The `release` run then closes the milestone. A prerelease leaves the milestone open.
+
+### Version scheme
+
+Versions are semver. The old calendar scheme (`YY.Major.Minor.Patch`) is gone. These parts went with it:
+
+- `version-bump.yml`, `version-validation.yml` and `manual-version-bump.yml`
+- the `release` branch flow
+- `scripts/version-package.mjs` and the `VERSION` file
+
+`cliff.toml` reads only strict semver tags, so the old tags do not reach the notes.
+
+## PR titles
+
+The `ci` module checks each PR title. The form is `<type>[(scope)]: <description>`. The types come from the `commitTypes` list in `hierarchy.json`. Without that file, the types are `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`, `hotfix` and `release`. The list has no `saga` and no `epic` type.
+
+## Legacy issue branch handler
+
+The `issue-branch-handler` module makes the branch and a draft PR on the server when someone adds the `start` label. It is off by default, because `scripts/issue-branch.sh` makes the branch in under 2 seconds and spends no runner minutes. Turn it on with `scripts/ci-modules.sh enable issue-branch-handler`.
+
+The handler reads the parent issue link once and does not wait for it. Link the parent issue before you add `start`. The handler then picks the base in this order:
+
+1. A `Branch off: <branch>` line in the issue body, when that branch exists on `origin`.
+2. The `BRANCH_BASE` repo variable. When it is `main`, every branch starts from `main`.
+3. The parent issue branch, for `feature` and `task`.
+4. `main`.
+
+The handler accepts the `Branch off` value in two forms. The inline form is `Branch off: <branch>` on its own line. The Issue Forms form is the `### Branch off` heading with the value on the next line. The handler reads `main`, `master`, `none`, `n/a`, `-` and `_No response_` as no override.
+
+Set the base variable with this command:
 
 ```bash
 gh variable set BRANCH_BASE --body main
 ```
 
-## Year Rollover
-
-Run **Manual Version Bump** from Actions → workflow_dispatch, select `year-rollover`:
-- Resets to `YY.0.0.0` when current year differs from VERSION year
-- No-op if already on current year
-
-## Release Process
-
-1. Create PR from `main` → `release` (use **Rebase**)
-2. `version-validation.yml` checks format and uniqueness vs latest tag
-3. After merge, `release.yml` creates tag `v{VERSION}` and a GitHub Release
-
-## Setting Up the Release Branch
-
-```bash
-git checkout main
-git pull origin main
-git checkout -b release
-git push origin release
-```
-
-## Branch Protection (configure via GitHub settings)
-
-### main
-- Require PR before merging (1 approval)
-- Dismiss stale reviews
-- Required status checks: `validate-version`
-- Require linear history
-- No force pushes, no deletions
-
-### release
-- Require PR before merging (1 approval)
-- Required status checks: `validate-version`
-- Require linear history
-- No force pushes, no deletions
-
-### visual-explainer
-- No branch protection needed. CI writes to it directly
-- Do not commit to this branch manually
-
-## Labels to Create
-
-Create these labels in the repo for the workflows to trigger correctly:
+## Labels
 
 | Label | Color | Purpose |
-|-------|-------|---------|
-| `epic` | `#3e4b9e` | Top-level work unit |
-| `feature` | `#a2eeef` | Feature within an epic |
-| `task` | `#0075ca` | Task within a feature |
-| `bug` | `#d73a4a` | Bug fix |
-| `hotfix` | `#b60205` | Emergency fix |
-| `epic` (PR) | `#3e4b9e` | Auto-added to epic PRs |
-| `addition` | `#0e8a16` | Auto-added to feature PRs |
-| `implementation` | `#e4e669` | Auto-added to task PRs |
-| `fix` | `#ee0701` | Auto-added to bug PRs |
-| `hotfix` (PR) | `#b60205` | Auto-added to hotfix PRs |
-| `start` | `#fbca04` | Makes the branch and the draft PR for an issue |
+|---|---|---|
+| `epic` | `#3e4b9e` | A large work unit |
+| `feature` | `#a2eeef` | A feature, the PR unit |
+| `task` | `#0075ca` | A task inside a feature |
+| `bug` | `#d73a4a` | A bug fix |
+| `hotfix` | `#b60205` | An urgent fix |
+| `start` | `#fbca04` | Starts the legacy handler for an issue |
 
-## GitHub Pages Deployment
+The legacy handler also adds a PR label: `epic`, `addition`, `implementation`, `fix` or `hotfix`.
 
-`deploy-docs.yml` publishes visual explainer output to GitHub Pages via the `visual-explainer` branch whenever `docs/visual-explainer/**` files change on `main`, or when triggered manually.
+## Branch protection for main
 
-### How it works
+- Require a PR before a merge, with one approval.
+- Dismiss stale reviews.
+- Require the status check `checks / checks`.
+- Require linear history.
+- Block force pushes and deletions.
 
-1. **Build step**: checks out the repo and runs a Python script. The script walks `docs/visual-explainer/` subdirectories, collects `.html` files, and generates `docs/index.html`. That page groups files by type: diagrams, slides, reviews, recaps and plans.
-2. **Deploy step**: mirrors the contents of `docs/` to the root of the `visual-explainer` branch using a git worktree, then pushes. The branch root becomes what GitHub Pages serves.
+## GitHub Pages
 
-### Directory conventions
+The `visual-explainer` module publishes `docs/visual-explainer/` to the `visual-explainer` branch.
 
-- `docs/visual-explainer/diagrams/`: output from `generate-web-diagram --publish`
-- `docs/visual-explainer/slides/`: output from `generate-slides --publish`
-- `docs/visual-explainer/reviews/`: output from `diff-review --publish` and `plan-review --publish`
-- `docs/visual-explainer/recaps/`: output from `project-recap --publish`
-- `docs/visual-explainer/plans/`: output from `generate-visual-plan --publish`
+1. The build step walks the subdirectories of `docs/visual-explainer/` and writes `docs/index.html`. The page groups the HTML files by subdirectory.
+2. The deploy step mirrors `docs/` to the root of the `visual-explainer` branch and pushes it.
 
-The gallery lists only `.html` files in subdirectories. It skips files directly in the `docs/visual-explainer/` root.
+The gallery lists only `.html` files in subdirectories. Use these directories:
 
-### Enabling GitHub Pages
+- `docs/visual-explainer/diagrams/`
+- `docs/visual-explainer/slides/`
+- `docs/visual-explainer/reviews/`
+- `docs/visual-explainer/recaps/`
+- `docs/visual-explainer/plans/`
 
-1. Go to **Settings → Pages** in the repo.
+To turn on GitHub Pages:
+
+1. Open **Settings > Pages**.
 2. Set **Source** to **Deploy from a branch**.
-3. Set **Branch** to `visual-explainer`, folder `/` (root).
-4. Push a change to `docs/visual-explainer/**` on `main` (or run the workflow manually) to trigger the first deployment. The first deploy creates the `visual-explainer` branch.
+3. Set **Branch** to `visual-explainer` and the folder to `/`.
+4. Push a change to `docs/visual-explainer/**` on `main`, or start the workflow by hand. The first run makes the branch.
 
-### Permissions required
+## Checks for this repo
 
-The workflow needs `contents: write` (already declared in the YAML) to push to the `visual-explainer` branch.
+`bash scripts/checks.sh all` runs the tests in `test/ci/`. The `ci` module runs the same command.
+
+| Test | What it checks |
+|---|---|
+| `branch_name_test.sh` | The helper, the legacy action and the sKiss rule give one name for awkward titles |
+| `ci_modules_test.sh` | Each module mix adds only its callers, and `actionlint` passes on each mix |
+| `flows_test.sh` | A feature PR, a bug PR and a tag release on scratch repos, and the helper time |
+| `lint_test.sh` | `actionlint` on the workflows and templates, and `shellcheck` on the scripts |
+
+The tests need `bash`, `git`, `node`, `jq`, `actionlint` and `shellcheck`.
