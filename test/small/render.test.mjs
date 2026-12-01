@@ -4,9 +4,9 @@ import { test } from 'node:test'
 import { compose, cutBlocks, seedHash } from '../../scripts/lib/blocks.mjs'
 import { branchName, levelOf, parseBranchOff, pickBase, slugify } from '../../scripts/lib/branch.mjs'
 import { presetManifest, toggle } from '../../scripts/lib/manifest.mjs'
-import { FILES, makeContext } from '../../scripts/lib/modules.mjs'
+import { CATALOG, FILES, makeContext } from '../../scripts/lib/modules.mjs'
 import { SMALL_CAP_MS, smallBudgetMs } from '../../scripts/lib/testrun.mjs'
-import { deadStepProblems, renderCi, renderPublish } from '../../scripts/lib/workflows.mjs'
+import { deadStepProblems, jobsOf, renderCaller } from '../../scripts/lib/workflows.mjs'
 
 const agents = FILES.find((f) => f.path === 'AGENTS.md')
 const renderAgents = (m) => {
@@ -42,13 +42,27 @@ test('an AGENTS.md block appears only while its module is on', () => {
   assert.doesNotMatch(renderAgents(toggle(presetManifest('agentic'), 'harness.sim', 'off')), /harness\.sim/)
 })
 
-test('the ci caller has one job per module that is on, and no dead step', () => {
-  const agentic = renderCi(presetManifest('agentic'))
-  for (const job of ['checks', 'fitness', 'verifier', 'medium', 'ste-lint']) assert.match(agentic, new RegExp(`^  ${job}:$`, 'm'))
-  const minimal = renderCi(presetManifest('minimal'))
-  assert.match(minimal, /^ {2}checks:$/m)
-  for (const job of ['fitness', 'verifier', 'medium', 'ste-lint']) assert.doesNotMatch(minimal, new RegExp(`^  ${job}:$`, 'm'))
-  for (const text of [agentic, minimal, renderPublish(presetManifest('agentic'), 'npm')]) assert.deepEqual(deadStepProblems('x.yml', text), [])
+const caller = (name, m, selfHosted = false) => renderCaller(CATALOG, name, { manifest: m, selfHosted })
+const CALLERS = ['ci', 'release', 'ste-lint', 'docker', 'npm', 'visual-explainer', 'issue-branch-handler']
+
+test('a caller pins kTemplate at templateRef, and kTemplate itself calls its own library', () => {
+  const m = presetManifest('agentic')
+  const pinned = caller('ci', m)
+  assert.match(pinned, /uses: Kiriketsuki\/kTemplate\/\.github\/workflows\/reusable-checks\.yml@v0\.1\.0$/m)
+  assert.doesNotMatch(pinned, /KTEMPLATE_REF/)
+  assert.match(caller('ci', m, true), /uses: \.\/\.github\/workflows\/reusable-checks\.yml$/m)
+  assert.deepEqual(jobsOf(pinned), ['checks'])
+})
+
+test('ci.run becomes the command input of the checks job', () => {
+  const m = presetManifest('minimal')
+  const withRun = { ...m, modules: { ...m.modules, ci: { ...m.modules.ci, run: ['npm ci', 'npm test'] } } }
+  assert.match(caller('ci', withRun), /^ {8}with:\n {12}command: "npm ci && npm test"$/m)
+  assert.doesNotMatch(caller('ci', m), /command:/)
+})
+
+test('no rendered caller holds a dead step', () => {
+  for (const name of CALLERS) assert.deepEqual(deadStepProblems(`${name}.yml`, caller(name, presetManifest('agentic'))), [], name)
 })
 
 test('Z1 finds a detect job, a hashFiles gate and a toggle in if', () => {
@@ -67,7 +81,7 @@ test('the Small budget is 10 s at most, and the manifest or the env can only low
 
 test('a branch name uses the canonical level id and a slug of the title', () => {
   assert.equal(slugify('[Task]: Add the Login Page!'), 'add-the-login-page')
-  assert.equal(branchName('feature', 12, 'Story: show the board'), 'feature/12-story-show-the-board')
+  assert.equal(branchName('feature', 12, '[Story]: show the board'), 'feature/12-show-the-board')
   assert.equal(levelOf(['bug', 'start'], { story: 'feature', bug: 'bug' }), 'bug')
   assert.equal(levelOf(['story'], { story: 'feature' }), 'feature')
 })

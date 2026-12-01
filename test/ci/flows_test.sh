@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Runs the three flows on local scratch repos with a bare origin:
-#   1. feature PR: the helper makes feature/<n>-*, the PR title check passes,
-#   2. bug PR: the helper makes bug/<n>-* from main, the title check passes,
+#   1. feature PR: ktemplate branch makes feature/<n>-*, the PR title check passes,
+#   2. bug PR: ktemplate branch makes bug/<n>-* from main, the title check passes,
 #   3. tag release: release-tag.sh pushes vX.Y.Z, and the "Check the tag" step
 #      of the release workflow accepts it.
 # The workflow steps run from their real run blocks, read out of the YAML.
-# The test also times the helper, because the target is under 2 seconds.
+# The test also times ktemplate branch, because the target is under 2 seconds.
 
 # shellcheck source=test/ci/lib.sh
 . "$(dirname "$0")/lib.sh"
 
 echo "flows"
 
-HELPER="$REPO_ROOT/scripts/issue-branch.sh"
+CLI="$REPO_ROOT/scripts/ktemplate.mjs"
 TAGGER="$REPO_ROOT/scripts/release-tag.sh"
 CHECKS_YML="$REPO_ROOT/.github/workflows/reusable-checks.yml"
 RELEASE_YML="$REPO_ROOT/.github/workflows/reusable-release.yml"
@@ -43,47 +43,45 @@ work="$scratch/work"
 
 # Flow 1: feature PR.
 start=$(now_ms)
-name=$(cd "$work" && bash "$HELPER" 41 --type feature --title "Add the release module")
+name=$(cd "$work" && node "$CLI" branch 41 --type feature --title "Add the release module")
 elapsed=$(($(now_ms) - start))
-assert_eq "feature: the helper names the branch" "feature/41-add-the-release-module" "$name"
+assert_eq "feature: ktemplate branch names the branch" "feature/41-add-the-release-module" "$name"
 assert_eq "feature: HEAD is on the branch" "$name" "$(git -C "$work" symbolic-ref --short HEAD)"
 assert_eq "feature: the branch starts at origin/main" "$(git -C "$work" rev-parse origin/main)" "$(git -C "$work" rev-parse HEAD)"
 assert_eq "feature: the branch tracks nothing" "" "$(git -C "$work" config "branch.$name.merge" || true)"
 if [ "$elapsed" -lt 2000 ]; then
-	pass "feature: the offline helper takes ${elapsed} ms (< 2000)"
+	pass "feature: the offline branch command takes ${elapsed} ms (< 2000)"
 else
-	fail "feature: the offline helper takes ${elapsed} ms (< 2000)"
+	fail "feature: the offline branch command takes ${elapsed} ms (< 2000)"
 fi
-echo "       timing: offline helper ${elapsed} ms"
+echo "       timing: offline branch command ${elapsed} ms"
 assert_ok "feature: 'feat: Add the release module' passes the title check" title_check "$work" "feat: Add the release module"
 assert_ok "feature: a scoped title passes" title_check "$work" "feat(release): Add the release module"
 assert_fails "feature: 'feature: x' fails the title check" title_check "$work" "feature: Add the release module"
 assert_fails "feature: 'epic: x' fails, because the spec drops the epic type" title_check "$work" "epic: Big thing"
 assert_fails "feature: a title with no description fails" title_check "$work" "feat: "
 
-(cd "$work" && bash "$HELPER" 41 --type feature --title "Add the release module" >/dev/null 2>&1)
+(cd "$work" && node "$CLI" branch 41 --type feature --title "Add the release module" >/dev/null 2>&1)
 assert_eq "feature: a second run reuses the branch" "$name" "$(git -C "$work" symbolic-ref --short HEAD)"
 
 git -C "$work" switch --quiet main
 wt="$scratch/wt-42"
-name=$(cd "$work" && bash "$HELPER" 42 --type task --title "Parallel task" --worktree "$wt")
-assert_eq "task: the helper makes a worktree" "$name" "$(git -C "$wt" symbolic-ref --short HEAD)"
+name=$(cd "$work" && node "$CLI" branch 42 --type task --title "Parallel task" --worktree "$wt")
+assert_eq "task: ktemplate branch makes a worktree" "$name" "$(git -C "$wt" symbolic-ref --short HEAD)"
 
 # Flow 2: bug PR, with labels read from a hierarchy.json skin map.
 git -C "$work" switch --quiet main
 cat >"$work/hierarchy.json" <<'EOF'
 {"levels": {"feature": {"label": "story"}}, "kinds": {"bug": {"label": "bug"}}, "commitTypes": ["feat", "fix", "docs"]}
 EOF
-name=$(cd "$work" && bash "$HELPER" 43 --type bug --title "Fix the tag check")
-assert_eq "bug: the helper names the branch" "bug/43-fix-the-tag-check" "$name"
+name=$(cd "$work" && node "$CLI" branch 43 --type bug --title "Fix the tag check")
+assert_eq "bug: ktemplate branch names the branch" "bug/43-fix-the-tag-check" "$name"
 assert_eq "bug: the branch starts at origin/main" "$(git -C "$work" rev-parse origin/main)" "$(git -C "$work" rev-parse HEAD)"
 assert_ok "bug: 'fix: Fix the tag check' passes" title_check "$work" "fix: Fix the tag check"
 assert_fails "bug: hierarchy.json commitTypes drop chore" title_check "$work" "chore: Tidy"
-if command -v node >/dev/null 2>&1; then
-	# shellcheck source=scripts/issue-branch.sh disable=SC1091
-	got=$(cd "$work" && source <(sed '$d' "$HELPER") && type_from_labels $'story\nhelp wanted')
-	assert_eq "skin: the label story maps to feature" "feature" "$got"
-fi
+# The skin map comes from hierarchy.json, so the label story maps to feature.
+got=$(cd "$work" && node -e 'import(require("url").pathToFileURL(process.argv[1]).href).then((b) => console.log(b.levelOf(["story", "help wanted"], b.labelMap(process.cwd()))))' "$REPO_ROOT/scripts/lib/branch.mjs")
+assert_eq "skin: the label story maps to feature" "feature" "$got"
 rm -f "$work/hierarchy.json"
 git -C "$work" switch --quiet main
 

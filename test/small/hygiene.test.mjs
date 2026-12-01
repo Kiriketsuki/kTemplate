@@ -11,7 +11,8 @@ const macHome = ['', 'Users', 'synthetic-user', 'notes.txt'].join('/')
 const memoryId = ['laptop', 'F-0123456789ABCDEF'].join('.')
 const token = ['gh', 'p_', 'a'.repeat(36)].join('')
 const keyHeader = ['-----BEGIN', 'RSA PRIVATE KEY-----'].join(' ')
-const email = ['someone', 'example.org'].join('@')
+const email = ['someone', 'mailhost.dev'].join('@')
+const reserved = ['t@example.invalid', 'a@example.org', 'b@ci.test']
 
 test('H1: a Windows, Linux or macOS home path is a hit', () => {
   assert.deepEqual(scanLine(`p = "${winHome}"`), ['H1'])
@@ -47,6 +48,10 @@ test('H5: a personal email is a hit, and a noreply address or a git remote is no
   assert.deepEqual(scanLine('Co-Authored-By: Bot <noreply@anthropic.com>'), [])
   assert.deepEqual(scanLine('x@users.noreply.github.com'), [])
   assert.deepEqual(scanLine('git@github.com:owner/repo.git'), [])
+})
+
+test('H5: an address on a reserved test domain is not a hit', () => {
+  for (const r of reserved) assert.deepEqual(scanLine(`git config user.email ${r}`), [], r)
 })
 
 test('the deny list comes from the file or the variable, and blank or comment lines drop', () => {

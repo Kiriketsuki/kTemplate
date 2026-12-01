@@ -26,7 +26,7 @@ runs:
               ISSUE_NUMBER: ${{ inputs.issue-number }}
               PREFIX: ${{ inputs.prefix }}
           # LC_ALL=C makes tr and sed work on bytes. The name then equals the
-          # output of scripts/issue-branch.sh and the sKiss BranchName rule.
+          # output of the sKiss BranchName rule. ktemplate branch also drops the type prefix of a title.
           run: |
               export LC_ALL=C
               SANITIZED_TITLE=$(printf '%s\n' "$ISSUE_TITLE" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-//;s/-$//')

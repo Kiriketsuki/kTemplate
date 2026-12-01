@@ -25,13 +25,41 @@ export function levelOf(labels, map) {
   return null
 }
 
-export function slugify(title) {
-  const plain = title.replace(/^\s*\[[^\]]*\]:?\s*/, '').toLowerCase()
-  return plain.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '')
+export const MAX_BRANCH = 100
+
+// Drops the type prefix of an issue title, for example "[Task]:" (owner decision O1).
+export function stripTypePrefix(title) {
+  return title.replace(/^\s*\[[^\]]*\]\s*:?\s*/, '')
 }
 
+// The sKiss BranchName rule on UTF-8 bytes: ASCII letters go lower case, ASCII
+// letters and digits stay, and each run of other bytes becomes one hyphen.
+export function slugify(title) {
+  let slug = ''
+  let pending = false
+  for (const byte of Buffer.from(stripTypePrefix(title), 'utf8')) {
+    const c = byte >= 65 && byte <= 90 ? byte + 32 : byte
+    if ((c >= 97 && c <= 122) || (c >= 48 && c <= 57)) {
+      if (pending && slug.length > 0) slug += '-'
+      pending = false
+      slug += String.fromCharCode(c)
+    } else {
+      pending = true
+    }
+  }
+  return slug
+}
+
+// <level-id>/<n>-<slug>, cut to 100 bytes. A cut drops the trailing hyphens. A
+// name with no slug left ends in "-issue".
 export function branchName(level, number, title) {
-  return `${level}/${number}-${slugify(title)}`
+  const head = `${level}/${number}`
+  let name = `${head}-${slugify(title)}`
+  if (name.length > MAX_BRANCH) {
+    name = name.slice(0, MAX_BRANCH).replace(/-+$/, '')
+    if (name === head) name = `${head}-issue`
+  }
+  return name
 }
 
 export function parseBranchOff(body) {
@@ -63,26 +91,58 @@ function parentOf(target, number) {
   return r.ok && /^\d+$/.test(r.out) ? Number(r.out) : null
 }
 
-export function makeBranch(target, issue, { worktree = null, dryRun = false, branching = 'local' } = {}) {
-  if (branching !== 'local') return { code: 2, lines: [`branching is "${branching}". The branch command works only under "local".`] }
+const LEVEL_IDS = Object.freeze(['epic', 'feature', 'task', 'bug', 'hotfix'])
+
+// Reads the issue with gh, or takes --title and --type with no network call.
+function issueData(target, issue, { title, type }) {
+  if (title !== undefined && type !== undefined) {
+    if (!LEVEL_IDS.includes(type)) return { error: `--type must be one of: ${LEVEL_IDS.join(', ')}.`, code: 2 }
+    return { number: issue, title, level: type, body: '', offline: true }
+  }
   const view = sh('gh', ['issue', 'view', String(issue), '--json', 'number,title,labels,body'], target)
-  if (!view.ok) return { code: 1, lines: [`gh issue view ${issue} failed: ${view.err}`] }
+  if (!view.ok) return { error: `gh issue view ${issue} failed: ${view.err}`, code: 1 }
   const data = JSON.parse(view.out)
-  const level = levelOf(data.labels.map((l) => l.name), labelMap(target))
-  if (level === null) return { code: 1, lines: [`Issue ${issue} has no type label of the skin.`] }
-  const name = branchName(level, data.number, data.title)
+  const level = type ?? levelOf(data.labels.map((l) => l.name), labelMap(target))
+  if (level === null) return { error: `Issue ${issue} has no type label of the skin. Pass --type.`, code: 1 }
+  return { number: data.number, title: title ?? data.title, level, body: data.body, offline: false }
+}
+
+// R8: a valid "Branch off:" value, then the nearest ancestor issue with a
+// branch, then main. A bug or a hotfix always starts from main.
+function resolveBase(target, data) {
+  if (data.offline) return 'main'
   const candidates = [parseBranchOff(data.body)]
-  if (level !== 'bug' && level !== 'hotfix') {
+  if (data.level !== 'bug' && data.level !== 'hotfix') {
     for (let n = parentOf(target, data.number), depth = 0; n !== null && depth < 5; n = parentOf(target, n), depth++) {
       candidates.push(branchOfIssue(target, n))
     }
   }
-  const base = pickBase(candidates, (b) => remoteBranch(target, b))
-  const cmds = worktree ? [['git', ['fetch', 'origin', base]], ['git', ['worktree', 'add', '-b', name, worktree, `origin/${base}`]]] : [['git', ['fetch', 'origin', base]], ['git', ['switch', '-c', name, `origin/${base}`]]]
-  if (dryRun) return { code: 0, lines: [`branch ${name} from ${base}`, ...cmds.map(([c, a]) => `${c} ${a.join(' ')}`)] }
+  return pickBase(candidates, (b) => remoteBranch(target, b))
+}
+
+// options: title, type, base, worktree, fetch, push, print, dryRun, branching.
+export function makeBranch(target, issue, options = {}) {
+  const branching = options.branching ?? 'local'
+  if (branching !== 'local') return { code: 2, lines: [`branching is "${branching}". The branch command works only under "local".`] }
+  const data = issueData(target, issue, options)
+  if (data.error) return { code: data.code, lines: [data.error] }
+  const name = branchName(data.level, data.number, data.title)
+  if (options.print) return { code: 0, lines: [name] }
+  const base = options.base ?? resolveBase(target, data)
+  const cmds = []
+  if (options.fetch || !data.offline) cmds.push(['git', ['fetch', 'origin', base]])
+  const remoteRef = `origin/${base}`
+  const start = cmds.length > 0 || sh('git', ['rev-parse', '--verify', '--quiet', remoteRef], target).ok ? remoteRef : base
+  // A second run reuses the branch, so the command is safe to repeat.
+  const exists = sh('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`], target).ok
+  if (options.worktree) cmds.push(['git', exists ? ['worktree', 'add', options.worktree, name] : ['worktree', 'add', '--no-track', '-b', name, options.worktree, start]])
+  else cmds.push(['git', exists ? ['switch', name] : ['switch', '--no-track', '-c', name, start]])
+  if (options.push) cmds.push(['git', ['push', '-u', 'origin', name]])
+  if (options.dryRun) return { code: 0, lines: [`branch ${name} from ${exists ? 'the existing branch' : start}`, ...cmds.map(([c, a]) => `${c} ${a.join(' ')}`)] }
   for (const [c, a] of cmds) {
     const r = sh(c, a, target)
     if (!r.ok) return { code: 1, lines: [`${c} ${a.join(' ')} failed: ${r.err}`] }
   }
-  return { code: 0, lines: [`branch ${name} from ${base}`] }
+  // stdout holds the name only, so a script can read it.
+  return { code: 0, lines: [name] }
 }

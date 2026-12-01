@@ -1,7 +1,7 @@
 name: Issue Branch Handler
 
-# Legacy, opt-in module. The default path is the local helper
-# scripts/issue-branch.sh, which makes the branch in under 2 seconds. Install
+# Legacy, opt-in module. The default path is the local command
+# ktemplate branch, which makes the branch in under 2 seconds. Install
 # this handler with scripts/ci-modules.sh enable issue-branch-handler only when a repo
 # wants the server to make branches and draft PRs.
 #

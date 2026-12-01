@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { compose, lf } from './blocks.mjs'
 import { isOn } from './manifest.mjs'
-import { renderCi, renderPublish, renderRelease } from './workflows.mjs'
+import { renderCaller } from './workflows.mjs'
 
 export const CATALOG = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const read = (rel) => lf(readFileSync(join(CATALOG, rel), 'utf8'))
@@ -90,17 +90,18 @@ const owned = (path, module, want, render) => Object.freeze({ path, module, cls:
 const seeded = (path, module, want, render, blocks = null) => Object.freeze({ path, module, cls: 'seeded', want, render, blocks })
 
 export const FILES = Object.freeze([
-  owned('.github/workflows/ci.yml', 'ci', (m) => isOn(m, 'ci'), (c) => renderCi(c.manifest)),
-  owned('.github/workflows/release.yml', 'release', (m) => isOn(m, 'release'), (c) => renderRelease(c.manifest)),
+  owned('.github/workflows/ci.yml', 'ci', (m) => isOn(m, 'ci'), (c) => renderCaller(CATALOG, 'ci', c)),
+  owned('.github/workflows/release.yml', 'release', (m) => isOn(m, 'release'), (c) => renderCaller(CATALOG, 'release', c)),
   seeded('cliff.toml', 'release', (m) => isOn(m, 'release'), () => read('cliff.toml')),
-  owned('.github/workflows/issue-branch-handler.yml', 'branching', (m) => m.modules.branching === 'legacy-action', () => read('.github/workflows/issue-branch-handler.yml')),
+  owned('.github/workflows/issue-branch-handler.yml', 'branching', (m) => m.modules.branching === 'legacy-action', (c) => renderCaller(CATALOG, 'issue-branch-handler', c)),
   owned('.github/actions/sanitize-branch-name/action.yml', 'branching', (m) => m.modules.branching === 'legacy-action', () => read('.github/actions/sanitize-branch-name/action.yml')),
   owned('hierarchy.json', 'hierarchy', (m) => isOn(m, 'hierarchy'), renderHierarchy),
   seeded('AGENTS.md', 'harness.agentsMd', (m) => isOn(m, 'harness.agentsMd'), (c) => fill(read('templates/agents/AGENTS.md'), c), agentBlocks),
   seeded('CLAUDE.md', 'harness.agentsMd', (m) => isOn(m, 'harness.agentsMd'), () => read('templates/agents/CLAUDE.md')),
-  owned('.github/workflows/deploy-docs.yml', 'docs', (m) => isOn(m, 'docs'), () => read('.github/workflows/deploy-docs.yml')),
-  owned('.github/workflows/publish-docker.yml', 'publish.docker', (m) => isOn(m, 'publish.docker'), (c) => renderPublish(c.manifest, 'docker')),
-  owned('.github/workflows/publish-npm.yml', 'publish.npm', (m) => isOn(m, 'publish.npm'), (c) => renderPublish(c.manifest, 'npm')),
+  owned('.github/workflows/ste-lint.yml', 'steLint', (m) => m.modules.steLint === 'ci' && isOn(m, 'ci'), (c) => renderCaller(CATALOG, 'ste-lint', c)),
+  owned('.github/workflows/visual-explainer.yml', 'docs', (m) => isOn(m, 'docs'), (c) => renderCaller(CATALOG, 'visual-explainer', c)),
+  owned('.github/workflows/docker.yml', 'publish.docker', (m) => isOn(m, 'publish.docker'), (c) => renderCaller(CATALOG, 'docker', c)),
+  owned('.github/workflows/npm.yml', 'publish.npm', (m) => isOn(m, 'publish.npm'), (c) => renderCaller(CATALOG, 'npm', c)),
   owned('.githooks/pre-push', 'core', (m) => HOOK_BLOCKS.some((b) => b.on(m)), renderHook),
 ])
 
@@ -128,8 +129,8 @@ export const OUTSIDE = Object.freeze({
     { id: 'branch:visual-explainer', what: 'the visual-explainer branch', cmd: 'git push origin --delete visual-explainer' },
     { id: 'pages', what: 'the GitHub Pages site', cmd: 'gh api -X DELETE repos/{owner}/{repo}/pages' },
   ],
-  'publish.docker': [{ id: 'images', what: 'the registry images', cmd: 'delete the package versions in the registry by hand' }],
-  'publish.npm': [{ id: 'secret:NPM_TOKEN', what: 'the NPM_TOKEN secret', cmd: 'gh secret delete NPM_TOKEN' }],
+  'publish.docker': [{ id: 'images', what: 'the ghcr.io images', cmd: 'delete the package versions in GitHub Packages by hand' }],
+  'publish.npm': [{ id: 'packages:npm', what: 'the npm versions in GitHub Packages', cmd: 'delete the package versions in GitHub Packages by hand' }],
   'harness.immutableVerifier': [{ id: 'label:approve', what: 'the verifier approve label', cmd: 'gh label delete verifier-change-ok --yes' }],
   'harness.sim': [{ id: 'kimemory', what: 'the KIMemory events tagged with this repo', cmd: 'archive them in the KIMemory store by hand' }],
   'harness.entropySweep': [{ id: 'schedule', what: 'the weekly sweep on the Owner thread', cmd: 'remove the schedule from the Owner thread' }],

@@ -25,8 +25,8 @@ Commands:
   init --preset minimal|standard|agentic [--enable <module>]... [--disable <module>]... [--dry-run]
   toggle <module> on|off|<value> [--force] [--dry-run]
   sync [--dry-run] [--force] [--prune-remote]
-  check [--remote] [--json] [--only ${GROUPS.join(',')}] [--base <ref>]
-  branch <issue> [--worktree <path>] [--dry-run]
+  check [--remote] [--history] [--json] [--only ${GROUPS.join(',')}] [--base <ref>]
+  branch <issue> [--title <text> --type <level>] [--base <ref>] [--worktree <path>] [--fetch] [--push] [--print] [--dry-run]
   release --dry-run
   test small|medium|large [--base <ref>]
   sweep
@@ -38,7 +38,7 @@ Exit codes: 0 clean, 1 drift or a failed check, 2 bad input, 3 a hygiene hit.`
 
 class UsageError extends Error {}
 
-const VALUE_OPTS = new Set(['preset', 'base', 'only', 'worktree', 'cwd', 'template-ref'])
+const VALUE_OPTS = new Set(['preset', 'base', 'only', 'worktree', 'cwd', 'template-ref', 'title', 'type'])
 const LIST_OPTS = new Set(['enable', 'disable'])
 
 function parseArgs(argv) {
@@ -199,13 +199,24 @@ async function main(argv) {
     case 'check': {
       const only = typeof options.only === 'string' ? options.only.split(',') : undefined
       if (only && only.some((g) => !GROUPS.includes(g))) throw new UsageError(`--only takes: ${GROUPS.join(', ')}.`)
-      const r = runCheck(target, { only, base: options.base, remote: options.remote === true })
+      const r = runCheck(target, { only, base: options.base, remote: options.remote === true, history: options.history === true })
       return options.json ? { code: r.code, lines: [JSON.stringify(r, null, 2)] } : r
     }
     case 'branch': {
-      if (!/^\d+$/.test(rest[0] ?? '')) throw new UsageError('Usage: branch <issue> [--worktree <path>] [--dry-run]')
-      const m = requireManifest(target)
-      return makeBranch(target, Number(rest[0]), { worktree: options.worktree ?? null, dryRun: options['dry-run'] === true, branching: m.modules.branching })
+      if (!/^\d+$/.test(rest[0] ?? '')) throw new UsageError('Usage: branch <issue> [--title <text> --type <level>] [--print] [--dry-run]')
+      // A repo with no manifest keeps working. It gets the local branch rule.
+      const branching = loadManifest(target) === null ? 'local' : requireManifest(target).modules.branching
+      return makeBranch(target, Number(rest[0]), {
+        title: options.title,
+        type: options.type,
+        base: options.base,
+        worktree: options.worktree ?? null,
+        fetch: options.fetch === true,
+        push: options.push === true,
+        print: options.print === true,
+        dryRun: options['dry-run'] === true,
+        branching,
+      })
     }
     case 'release': return cmdRelease(target, options)
     case 'test': {

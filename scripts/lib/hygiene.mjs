@@ -11,7 +11,10 @@ import { join } from 'node:path'
 import { globToRegExp } from './glob.mjs'
 
 export const ALLOW_FILE = '.ktemplate/hygiene-allow.txt'
-const BINARY_RE = /\.(png|jpe?g|gif|ico|webp|pdf|zip|gz|tgz|woff2?|ttf|otf|exe|dll|so|dylib|jar)$/i
+// RFC 2606 and RFC 6761 reserve these domains for tests, so an address there
+// is never a personal address.
+const RESERVED_DOMAIN_RE = /(^|\.)(example\.(com|net|org)|example|invalid|test|localhost)$/i
+const BINARY_RE =/\.(png|jpe?g|gif|ico|webp|pdf|zip|gz|tgz|woff2?|ttf|otf|exe|dll|so|dylib|jar)$/i
 
 const RULES = Object.freeze([
   {
@@ -40,7 +43,7 @@ const RULES = Object.freeze([
     what: 'a personal email address',
     test: (line) =>
       [...line.matchAll(/(?<![\w.+-])([A-Za-z0-9._%+-]+)@([A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g)].some(
-        (m) => !/noreply/i.test(m[0]) && m[1] !== 'git',
+        (m) => !/noreply/i.test(m[0]) && m[1] !== 'git' && !RESERVED_DOMAIN_RE.test(m[2]),
       ),
   },
 ])

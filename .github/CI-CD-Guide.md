@@ -77,25 +77,27 @@ The `release` branch is gone. Every branch starts from `main` unless you name an
 
 ## Make an issue branch
 
-`scripts/issue-branch.sh` makes the branch on your machine. It follows the rule `<type>/<issue>-<slug>`, cut to 100 bytes. The rule equals the legacy handler and the sKiss `BranchName` function, so sKiss claims, T3 worktrees and the handler agree on each name.
+`ktemplate branch` makes the branch on your machine. The name is `<level-id>/<issue>-<slug>`, cut to 100 bytes. The slug drops the type prefix of the issue title, for example `[Task]:`. Apart from that prefix, the rule equals the sKiss `BranchName` function, so sKiss claims, T3 worktrees and the CLI agree on each name.
 
 ```bash
-scripts/issue-branch.sh 42                                  # read the title and type with gh
-scripts/issue-branch.sh 42 --type feature --title "Add X"  # no network call
-scripts/issue-branch.sh 42 --worktree ../wt-42 --push       # a worktree, then push
-scripts/issue-branch.sh 42 --print                          # print the name only
+node scripts/ktemplate.mjs branch 42                                  # read the title and type with gh
+node scripts/ktemplate.mjs branch 42 --type feature --title "Add X"  # no network call
+node scripts/ktemplate.mjs branch 42 --worktree ../wt-42 --push       # a worktree, then push
+node scripts/ktemplate.mjs branch 42 --print                          # print the name only
 ```
+
+A repo made from kTemplate runs the same command as `npx github:Kiriketsuki/kTemplate#<tag> branch 42`.
 
 | Option | Effect |
 |---|---|
 | `--title`, `--type` | Skip the `gh` call. The type is `epic`, `feature`, `task`, `bug` or `hotfix` |
-| `--base REF` | The start point. Default: `origin/main`, else `main` |
+| `--base REF` | The start point. Default: hierarchy spec R8, else `main` |
 | `--worktree DIR` | Make a git worktree instead of a switch |
 | `--fetch` | Fetch the base branch first |
 | `--push` | Push the branch and set the upstream |
-| `-R OWNER/REPO` | The repo for the `gh` call |
+| `--dry-run` | Print the git commands and make nothing |
 
-Without `--title` and `--type`, the script reads the issue with one `gh` call. It picks the type from the labels in the order epic, feature, task, bug, hotfix. When the repo has `hierarchy.json`, the script maps skin labels such as `story` to their level ids first. The new branch tracks no upstream until you push it.
+Without `--title` and `--type`, the command reads the issue with `gh`. It maps the labels to a level id through `hierarchy.json`, so a skin label such as `story` maps to `feature`. The new branch tracks no upstream until you push it. A second run switches to the branch that exists.
 
 ## Release
 
@@ -133,7 +135,7 @@ Versions are semver. The old calendar scheme (`YY.Major.Minor.Patch`) is gone. T
 
 An older repo made from kTemplate migrates when someone next works on it. Nobody migrates every repo at once.
 
-1. Copy `scripts/ci-modules.sh`, `scripts/issue-branch.sh`, `scripts/release-tag.sh`, `.github/ci-templates/` and `cliff.toml` from kTemplate.
+1. Copy `scripts/ci-modules.sh`, `scripts/release-tag.sh`, `.github/ci-templates/` and `cliff.toml` from kTemplate.
 2. Run `scripts/ci-modules.sh init ci release --ref <kTemplate tag>`, and name any other module the repo needs.
 3. Remove `VERSION`, `scripts/version-package.mjs`, `version-bump.yml`, `version-validation.yml`, `manual-version-bump.yml`, `docker-publish.yml`, `publish-npm.yml` and `deploy-docs.yml`. `init` already replaces `release.yml`.
 4. Push the first semver tag with `scripts/release-tag.sh`.
@@ -148,7 +150,7 @@ An edit to the PR title starts the check again. An edit to the PR body only star
 
 ## Legacy issue branch handler
 
-The `issue-branch-handler` module makes the branch and a draft PR on the server when someone adds the `start` label. It is off by default, because `scripts/issue-branch.sh` makes the branch in under 2 seconds and spends no runner minutes. Turn it on with `scripts/ci-modules.sh enable issue-branch-handler`.
+The `issue-branch-handler` module makes the branch and a draft PR on the server when someone adds the `start` label. It is off by default, because `ktemplate branch` makes the branch in under 2 seconds and spends no runner minutes. Turn it on with `scripts/ci-modules.sh enable issue-branch-handler`.
 
 The handler reads the parent issue link once and does not wait for it. Link the parent issue before you add `start`. The handler then picks the base in this order:
 
@@ -210,15 +212,14 @@ To turn on GitHub Pages:
 
 ## Checks for this repo
 
-`bash scripts/checks.sh all` runs the tests in `test/ci/`. The `ci` module runs the same command.
+`bash scripts/checks.sh all` runs the tests in `test/ci/` and the node tests of the `ktemplate` CLI in `test/small/` and `test/medium/`. The `ci` module runs the same command. `test/small/branch.test.mjs` holds the branch name parity cases.
 
 | Test | What it checks |
 |---|---|
-| `branch_name_test.sh` | The helper, the legacy action and the sKiss rule give one name for awkward titles |
 | `ci_modules_test.sh` | Each module mix adds only its callers, and `actionlint` passes on each mix |
 | `flows_test.sh` | A feature PR, a bug PR and a tag release on scratch repos, and the helper time |
 | `lint_test.sh` | `actionlint` on the workflows and templates, and `shellcheck` on the scripts |
 
 The tests need `bash`, `git`, `node`, `jq`, `actionlint` and `shellcheck`. The `git-cliff` checks run only when `git-cliff` is on PATH. The runner image has no `git-cliff`, so CI skips them.
 
-A repo made from the template has no library after `init`. There, `test/ci/run.sh` skips the library tests and runs `branch_name_test.sh` only.
+A repo made from the template has no library after `init`. There, `test/ci/run.sh` skips the library tests.

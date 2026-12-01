@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cutBlocks, lf, sha256 } from './blocks.mjs'
-import { changeSet, resolveBase, showFile, trackedFiles } from './git.mjs'
+import { changeSet, parseAddedLines, resolveBase, showFile, trackedFiles } from './git.mjs'
 import { validateHierarchy } from './hierarchy.mjs'
 import { denyTerms, readAllow, scanFiles } from './hygiene.mjs'
 import { MANIFEST_FILE, canonical, diverged, isOn, validate } from './manifest.mjs'
@@ -14,7 +14,7 @@ import { CATALOG, FILES, FILE_BLOCKS, makeContext } from './modules.mjs'
 import { readLedger } from './sync.mjs'
 import { evaluate as evaluateVerifier } from './verifier.mjs'
 import { run as runSte } from './ste.mjs'
-import { CI_JOBS, deadStepProblems, jobOn } from './workflows.mjs'
+import { CI_JOBS, deadStepProblems, jobsOf } from './workflows.mjs'
 
 const BINARY_RE = /\.(png|jpe?g|gif|ico|webp|pdf|zip|gz|tgz|woff2?|ttf|otf|exe|dll|so|dylib|jar)$/i
 export const GROUPS = Object.freeze(['drift', 'fitness', 'verifier', 'ste'])
@@ -98,10 +98,8 @@ export function zeroResidueProblems(target, manifest) {
     const text = lf(readFileSync(full, 'utf8'))
     problems.push(...deadStepProblems(path, text))
     if (path === '.github/workflows/ci.yml') {
-      const jobsText = text.split(/^jobs:\s*$/m)[1] ?? ''
-      const jobs = [...jobsText.matchAll(/^ {2}([\w-]+):\s*$/gm)].map((m) => m[1])
-      for (const job of jobs) {
-        if (!(job in CI_JOBS) || !jobOn(manifest, CI_JOBS[job])) problems.push(`Z1 ${path} job "${job}" maps to no module that is on.`)
+      for (const job of jobsOf(text)) {
+        if (!(job in CI_JOBS) || !isOn(manifest, CI_JOBS[job])) problems.push(`Z1 ${path} job "${job}" maps to no module that is on.`)
       }
     }
   }
@@ -165,6 +163,34 @@ export function hierarchyProblems(target, manifest) {
   }
 }
 
+// check --history: scans every commit on HEAD, like the prior art in spec S7.
+// It reads each commit message and each added line. A hit names the commit.
+export function historyHits(target, { terms, allow }) {
+  const run = (args) => spawnSync('git', args, { cwd: target, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 })
+  const log = run(['log', '--format=%x01%H%x1f%B', 'HEAD'])
+  const patch = run(['log', '-p', '-U0', '--no-color', '--no-ext-diff', '--format=%x01%H', 'HEAD'])
+  if (log.status !== 0 || patch.status !== 0) return ['H0 git log failed, so the history scan did not run.']
+  const hits = []
+  for (const entry of log.stdout.split('\x01').filter(Boolean)) {
+    const [sha, message = ''] = entry.split('\x1f')
+    const r = scanFiles([{ path: `${sha.slice(0, 7)} message`, text: message }], { terms: terms ?? [], allow: [] })
+    hits.push(...r.hits)
+  }
+  for (const entry of patch.stdout.split('\x01').filter(Boolean)) {
+    const nl = entry.indexOf('\n')
+    const sha = entry.slice(0, nl).trim()
+    for (const [path, lines] of parseAddedLines(entry.slice(nl + 1))) {
+      const text = lines.map((l) => l.text).join('\n')
+      for (const hit of scanFiles([{ path, text }], { terms: terms ?? [], allow }).hits) {
+        const [rule, where] = hit.split(' ')
+        const index = Number(where.split(':').pop()) - 1
+        hits.push(`${rule} ${sha.slice(0, 7)} ${path}:${lines[index]?.line ?? '?'}`)
+      }
+    }
+  }
+  return hits
+}
+
 // The diff for the verifier and STE groups, with the base manifest for the union rule.
 function diffContext(target, base) {
   const resolved = existsSync(join(target, '.git')) ? resolveBase(target, base) : null
@@ -183,6 +209,13 @@ export function runCheck(target, options = {}) {
   const started = performance.now()
   const env = options.env ?? process.env
   const raw = loadManifest(target)
+  if (raw === null && options.history) {
+    // T12 runs the history scan on a repo with no manifest, so it needs none.
+    const terms = denyTerms(env)
+    const hits = historyHits(target, { terms, allow: readAllow(target) })
+    const note = terms === null ? ['H3 skipped: no private term list. Set KTEMPLATE_DENY_FILE to check private terms.'] : []
+    return { code: hits.length > 0 ? 3 : 0, lines: [...note, ...hits, hits.length > 0 ? 'history scan: hits found' : 'history scan: clean'] }
+  }
   if (raw === null) return { code: 0, lines: [`No ${MANIFEST_FILE}. Nothing to check.`] }
   const manifest = canonical(raw)
   const ctx = makeContext(target, manifest)
@@ -211,6 +244,7 @@ export function runCheck(target, options = {}) {
       lines.push(...scan.warnings)
     }
   }
+  if (options.history) hygieneHits = [...hygieneHits, ...historyHits(target, { terms: denyTerms(env), allow: readAllow(target) })]
   const wantsVerifier = only.has('verifier')
   const wantsSte = only.has('ste') && manifest.modules.steLint === 'local'
   if (wantsVerifier || wantsSte) {
