@@ -3,7 +3,7 @@ id: modular-toggles
 status: draft
 level: L2
 repos: [Kiriketsuki/kTemplate]
-issue: null
+issue: 18
 parent: null
 brief: null
 related: [docs/specs/todo/hierarchy-skins-spec.md]
@@ -138,6 +138,20 @@ These are product calls. The owner settled each one on 2026-12-01.
 
 ---
 
+### Owner decisions on 2026-12-01
+
+`Owner: kTemplate` took these decisions after the harness build. They change the contract below, and the sections below already apply them.
+
+| ID | Decision | Effect |
+|:---|:---------|:-------|
+| O1 | `ktemplate branch` makes prefix-free names | The slug drops the type prefix of the issue title, for example `[Task]:`. The level id still leads the name |
+| O2 | The owner retires `scripts/issue-branch.sh` | `ktemplate branch` is the only local branch tool |
+| O3 | V9 is a warning, unless the user passes `--remote` | A check with no network does not fail on the tag lookup |
+| O4 | The `Verifier-Change:` commit trailer works only in the local hook | CI ignores the trailer and still needs `approveLabel` |
+| O5 | `ktemplate.json` and the ledger are verifier files | A diff that changes them and a `code` path at once fails the verifier check |
+| O6 | Ledger drift replaces a `harness.json` size manifest | F2 covers the job. The repo holds no `harness.json` |
+| O7 | The history rewrite is done | `main` is `2dd6192`. The old `main` was `df861fd` |
+
 ## Manifest
 
 `ktemplate.json` lives at the repo root. `schemas/ktemplate.schema.json` in kTemplate describes it. The `$schema` URL pins the same ref as `templateRef`.
@@ -251,7 +265,7 @@ The core set is the same in every repo: `ktemplate.json` and `.ktemplate/lock.js
 
 ### branching
 
-- `local`: the repo holds no branch file. sKiss, T3 and `ktemplate branch <issue>` make the branch. The name is `<level-id>/<n>-<slug>`. The base follows hierarchy spec R8: a valid `Branch off:` value, then the nearest ancestor issue with a branch, then `main`.
+- `local`: the repo holds no branch file. sKiss, T3 and `ktemplate branch <issue>` make the branch. The name is `<level-id>/<n>-<slug>`. The slug drops the type prefix of the issue title (O1). The base follows hierarchy spec R8: a valid `Branch off:` value, then the nearest ancestor issue with a branch, then `main`.
 - `legacy-action`: the CLI renders today's handler and its action. A repo that has not migrated keeps working.
 - `off`: no branch tool. A person names branches by hand.
 
@@ -293,14 +307,14 @@ The core set is the same in every repo: `ktemplate.json` and `.ktemplate/lock.js
 | Check | Rule |
 |:------|:-----|
 | F1 | `ktemplate.json` matches the schema and the rules in [Validation](#validation) |
-| F2 | The ledger matches the tree. See [Drift states](#drift-states) |
+| F2 | The ledger matches the tree. See [Drift states](#drift-states). F2 replaces a separate size manifest (O6) |
 | F3 | `AGENTS.md` fits `agentsMd.maxLines` and every relative link resolves |
 | F4 | No tracked text file passes `fitness.maxFileLines` |
 | F5 | The hygiene rules in [Public-repo hygiene](#public-repo-hygiene) hold |
 | F6 | `hierarchy.json` passes hierarchy spec R3, when `hierarchy` is on |
 | F7 | `actionlint` passes on `.github/workflows/`, when `actionlint` is on the path |
 
-**immutableVerifier**: A verifier is a file that decides whether code is correct: a fixture, a golden file, a fitness rule. A diff that changes a `code` path and a `verifier` path at once fails the check. The pre-push block fails the push. In CI, the `verifier` job passes only when a person adds `approveLabel` to the PR. The job checks the label event and refuses a label that a bot or the PR author added.
+**immutableVerifier**: A verifier is a file that decides whether code is correct: a fixture, a golden file, a fitness rule. A diff that changes a `code` path and a `verifier` path at once fails the check. The pre-push block fails the push, unless a commit of the push carries a `Verifier-Change:` trailer (O4). `ktemplate.json` and `.ktemplate/lock.json` always count as verifier files (O5). In CI, the `verifier` job passes only when a person adds `approveLabel` to the PR. The job checks the label event and refuses a label that a bot or the PR author added.
 
 **testSizes**: Each size is a budget, not a folder.
 
@@ -367,7 +381,7 @@ A preset is a starting point. `init --disable` and `--enable` change it before t
 | V6 | error | `harness.entropySweep` needs `harness.adapters.t3Owner` |
 | V7 | warn | `harness.testSizes.medium` and the `fitness` and `verifier` jobs need `ci` on. With `ci` off, they run only in the hook or by hand |
 | V8 | warn | With `harness` off, a sub-toggle that is on has no effect |
-| V9 | error | `templateRef` is a tag that exists in kTemplate |
+| V9 | warn | `templateRef` is a tag that exists in kTemplate. With `--remote`, V9 is an error (O3) |
 
 ---
 
@@ -475,7 +489,7 @@ kTemplate and every repo it makes can be public. The rules below hold for kTempl
 
 **Exemptions**: `.ktemplate/hygiene-allow.txt` lists a path and a rule id per line, with a reason. kTemplate allows only its own test fixtures there.
 
-**State of kTemplate on 2026-12-01**: The tree held the employer name in `docs/brief.md` and `docs/specs/todo/hierarchy-skins-spec.md`, and a home path in the spec. The commit before this spec removes them from the tree. The git history still holds them. T12 rewrites the history to drop them (P6).
+**State of kTemplate on 2026-12-01**: The tree held the employer name in `docs/brief.md` and `docs/specs/todo/hierarchy-skins-spec.md`, and a home path in the spec. T12 rewrote the history on 2026-12-01 to drop them (P6, O7). `main` is now `2dd6192`.
 
 ---
 
@@ -627,7 +641,7 @@ Feature: Modular toggles and presets
 | T9 | Rewrite the CI-CD guide and the README for modules | Build: ci | T3, T4 | pending | Migration | `.github/CI-CD-Guide.md`, `README.md` | kilint reports no errors |
 | T10 | Run E1, E2 and the baseline table | Research: baseline | None | pending | Pending experiments | none | The raw numbers sit in Implementation Notes |
 | T11 | Move kTemplate onto its own manifest and remove the calendar version files | Build: ci | T2, T3, P5 | pending | Migration | repo root, `.github/` | `ktemplate check` exits 0 on kTemplate |
-| T12 | Rewrite the public history to drop the leaks of commit `7018bc3`, then force-push `main` | Owner: kTemplate | The build and research threads finish. No PR is open | pending | P6, H1, H3 | git history | `ktemplate check --history` reports no hit, and a fresh clone holds neither leak |
+| T12 | Rewrite the public history to drop the leaks of commit `7018bc3`, then force-push `main` | Owner: kTemplate | The build and research threads finish. No PR is open | done 2026-12-01, `main` at `2dd6192` | P6, H1, H3 | git history | `ktemplate check --history` reports no hit, and a fresh clone holds neither leak |
 
 ---
 
@@ -651,14 +665,16 @@ Feature: Modular toggles and presets
 | 4 | P4: `Owner:` merge and tag limits | `t3Owner` adapter | [x] Merge, tag and prune. Never turn off fitness in kTemplate |
 | 5 | P5: first semver tag of kTemplate | T11 | [x] `v0.1.0` |
 | 6 | P6: history rewrite for the old leaks | Exit criteria | [x] Rewrite in T12 |
-| 7 | This spec has no issue. The repo files an issue before the build threads open PRs | PR links | [ ] |
-| 8 | The launch message gives the local branch helper to `Build: ci`. T7 here gives `ktemplate branch` to `Build: harness`, because the CLI is one file under `scripts/`. `Owner: kTemplate` picks one | T7 | [x] `Build: harness` owns `ktemplate branch` in `scripts/ktemplate.mjs`. The shell script of `Build: ci` stays a standalone prototype until the two merge |
+| 7 | This spec has no issue. The repo files an issue before the build threads open PRs | PR links | [x] Issue #18, branch `task/18-task-add-the-modular-toggles-and-presets-spec` |
+| 8 | The launch message gives the local branch helper to `Build: ci`. T7 here gives `ktemplate branch` to `Build: harness`, because the CLI is one file under `scripts/`. `Owner: kTemplate` picks one | T7 | [x] `Build: harness` owns `ktemplate branch` in `scripts/ktemplate.mjs`. The owner later retired `scripts/issue-branch.sh` (O2) |
 
 ---
 
 ## Implementation Notes
 
 Workers append what they learned here, one dated line per note, with the task ID or the experiment ID.
+
+- 2026-12-01, T12: `Owner: kTemplate` rewrote the history. `main` moved from `df861fd` to `2dd6192`, and commit `7018bc3` no longer sits on `main`.
 
 ---
 
