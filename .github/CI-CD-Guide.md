@@ -24,7 +24,7 @@ kTemplate itself runs `ci`, `release` and `ste-lint`.
 
 ### What each module does
 
-- `ci` runs one job. It checks the PR title against the Conventional Commits types. It runs `actionlint` on `.github/workflows/`. Then it runs the repo check command. The default command is `bash scripts/checks.sh all` when that file exists.
+- `ci` runs one job. It checks the PR title against the Conventional Commits types. It checks the PR branch name, in warn mode by default. It runs `actionlint` on `.github/workflows/`. Then it runs the repo check command. The default command is `bash scripts/checks.sh all` when that file exists.
 - `release` checks that the tag is strict semver and that `main` holds the tag commit. It writes the notes with `git-cliff` from `cliff.toml` and makes the GitHub Release. A tag with a `-pre` part makes a prerelease.
 - `ste-lint` lints the PR title, the PR body, each commit message and each changed Markdown file with kilint.
 - `docker` builds the image and pushes the tags `X.Y.Z`, `X.Y` and `latest` to `ghcr.io`. A prerelease gets only its own tag.
@@ -74,6 +74,19 @@ epic/{n}-...      <- an optional integration branch
 ```
 
 The `release` branch is gone. Every branch starts from `main` unless you name another base.
+
+### Branch name guard
+
+A pushed branch name must match `<type>/<issue>-<slug>`. The type is a hierarchy level id, a commit type or a branch type of the owner's git hook, for example `bugfix`. A `t3/`, `claude/`, `codex/` or `copilot/` prefix is never valid. These names also pass: `main`, `gh-pages`, `visual-explainer`, `dependabot/*` and `release/*`.
+
+Two layers check the name. Both warn by default and do not block.
+
+| Layer | Where | Tag | Switch to enforce |
+|:------|:------|:----|:------------------|
+| CI | the "Check the branch name" step of `reusable-checks.yml`, on PRs | `branch-guard[ci]` | the `branch-guard: enforce` input |
+| Hook | the `branchref` block of `.githooks/pre-push`, with `hierarchy` and `harness` on | `branch-guard[hook]` | `KTEMPLATE_BRANCH_GUARD=enforce` in the push env |
+
+The tag in each warning shows which layer caught the name. The hook passes a tag push and a branch deletion.
 
 ## Make an issue branch
 
@@ -187,6 +200,10 @@ The legacy handler also adds a PR label: `epic`, `addition`, `implementation`, `
 - Require the status check `checks / checks`.
 - Require linear history.
 - Block force pushes and deletions.
+
+The payloads in `scripts/rulesets/` hold the planned rulesets for kTemplate. The `main` ruleset requires `checks / checks` with no up-to-date rule, and it blocks deletion and force-push. The `v*` tag ruleset blocks deletion and update. The admin role can bypass both. The owner applies them by hand, as `scripts/rulesets/README.md` shows.
+
+The `ci` callers also run on `merge_group`. There the job skips the PR title and branch steps and runs the check command only. GitHub refused a `merge_queue` ruleset rule for this personal repo (spec experiment E12), so this trigger waits for a repo that can use a queue.
 
 ## GitHub Pages
 

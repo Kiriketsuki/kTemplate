@@ -120,6 +120,45 @@ assert_eq "release step: v0.1.0 passes and is not a prerelease" \
 assert_fails "release step: a tag off main fails" tag_step "$clone" v9.9.9
 assert_fails "release step: a non-semver tag fails" tag_step "$clone" v1.2
 
+# Branch name step (issue #24). The step and isValidRemoteRef must give the same
+# verdict on every fixture name. The step runs in enforce mode, so its exit code
+# is the verdict. The scratch dir has no hierarchy.json, like kTemplate itself.
+BRANCH_STEP=$(mktemp_dir)/branch.sh
+extract_run "$CHECKS_YML" "Check the branch name" >"$BRANCH_STEP"
+bare=$(mktemp_dir)
+
+branch_step() {
+	(cd "$bare" && HEAD_REF="$1" TYPES_INPUT="" GUARD_MODE="$2" bash -e "$BRANCH_STEP")
+}
+
+names=$(cat "$REPO_ROOT/test/fixtures/refs/historical.txt" "$REPO_ROOT/test/fixtures/refs/provider.txt")
+js=$(printf '%s\n' "$names" | node --input-type=module -e "
+import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+const b = await import(pathToFileURL(process.argv[1] + '/scripts/lib/branch.mjs').href)
+const lines = readFileSync(0, 'utf8').split('\n').filter(Boolean)
+console.log(lines.map((n) => (b.isValidRemoteRef(n) ? 'pass' : 'flag')).join(' '))
+" "$REPO_ROOT")
+sh=""
+while IFS= read -r n; do
+	if branch_step "$n" enforce >/dev/null 2>&1; then sh="$sh pass"; else sh="$sh flag"; fi
+done <<EOF_NAMES
+$names
+EOF_NAMES
+assert_eq "branch step: the CI step and isValidRemoteRef agree on every fixture name" "$js" "${sh# }"
+
+out=$(branch_step t3/guard-probe warn)
+case "$out" in
+*'::warning::branch-guard[ci] t3/guard-probe: "t3/" is a provider prefix'*) pass "branch step: warn mode warns with the ci tag and exits 0" ;;
+*) fail "branch step: warn mode warns with the ci tag and exits 0" "$out" ;;
+esac
+assert_fails "branch step: enforce mode fails a provider branch" branch_step t3/guard-probe enforce
+assert_ok "branch step: an issue branch passes in enforce mode" branch_step task/24-add-the-guard enforce
+assert_fails "branch step: an unknown mode fails" branch_step task/24-add-the-guard strict
+printf '%s\n' '{"levels":{"story":{}},"kinds":{},"commitTypes":[]}' >"$bare/hierarchy.json"
+assert_ok "branch step: a level id of hierarchy.json is a type" branch_step story/3-x enforce
+rm "$bare/hierarchy.json"
+
 # git-cliff reads the real cliff.toml. The runner image has no git-cliff, so
 # these checks run only where git-cliff is on PATH.
 if command -v git-cliff >/dev/null 2>&1; then

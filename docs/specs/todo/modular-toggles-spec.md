@@ -93,7 +93,7 @@ This section keeps four kinds of decision apart. Only the first two hold enginee
 
 ### Pending experiments
 
-`Research: baseline` owns E1 to E3. `Build: harness` owns E4 to E10. Each result goes into [Implementation Notes](#implementation-notes) with its raw numbers. Until a result lands, the decision it settles stays provisional.
+`Research: baseline` owns E1 to E3. `Build: harness` owns E4 to E10. The build thread of issue #24 owns E11 to E14. Each result goes into [Implementation Notes](#implementation-notes) with its raw numbers. Until a result lands, the decision it settles stays provisional.
 
 | ID | Question | Method | Pass | Settles |
 |:---|:---------|:-------|:-----|:--------|
@@ -107,6 +107,10 @@ This section keeps four kinds of decision apart. Only the first two hold enginee
 | E8 | Does one `pre-push` hook run the same on Windows Git Bash and on Linux? | Run the rendered hook on both | Same exit codes for the same fixtures | Z2 |
 | E9 | Is `sync` idempotent? | A property test: random toggle sequences on all three presets, then `sync` twice | The second `sync` writes nothing in every case | Z3 |
 | E10 | Does a hook run the CLI with no network? | Run `sync` once online, then the `pre-push` hook with the network off, on Windows and Linux | The hook passes from the npm cache | D4 distribution |
+| E11 | How often does a provider-prefixed branch name reach a remote, and does one pattern split good names from bad? | Collect every remote branch name of kTemplate, skiss, kifune, tutki, agenKic-hub and obKidian from `git ls-remote`, PR head refs and repo events. Count `t3/`, `claude/`, `codex/` and `copilot/` names per repo for 90 days. Back-test `isValidRemoteRef` on the list | The pattern flags 100 % of provider-prefixed names and passes 100 % of `<type>/<n>-<slug>` names. With the allowlist, 5 % or fewer of the other names fail | The guard pattern and its allowlist |
+| E12 | Does a personal repo accept a `merge_queue` ruleset rule? | Create one ruleset with enforcement `disabled` and a `merge_queue` rule on kTemplate. Record the response, then delete the ruleset | GitHub answers with 201 or names the refusal. After the delete, `rulesets` lists none of ours | Merge-queue eligibility |
+| E13 | Does the `pre-push` guard catch a provider-prefixed push? | A scratch repo with a bare remote. Real `git push` of `HEAD:t3/x`, `HEAD:task/1-x`, a tag and a deletion, in warn and enforce mode, also with another hook block first | Warn mode exits 0 with a `hook` warning. Enforce mode exits non-zero for `t3/x` only. The other three pushes exit 0 | The hook layer |
+| E14 | Does the CI step warn on a real provider-prefixed PR? | Push `t3/guard-probe`, open a draft PR, read the run log, then close the PR and delete the branch | The run is green and shows one `ci` warning for the branch. The issue-branch PR shows no branch warning | The CI layer |
 
 ### Design decisions
 
@@ -669,6 +673,7 @@ Feature: Modular toggles and presets
 | 6 | P6: history rewrite for the old leaks | Exit criteria | [x] Rewrite in T12 |
 | 7 | This spec has no issue. The repo files an issue before the build threads open PRs | PR links | [x] Issue #18, branch `task/18-task-add-the-modular-toggles-and-presets-spec` |
 | 8 | The launch message gives the local branch helper to `Build: ci`. T7 here gives `ktemplate branch` to `Build: harness`, because the CLI is one file under `scripts/`. `Owner: kTemplate` picks one | T7 | [x] `Build: harness` owns `ktemplate branch` in `scripts/ktemplate.mjs`. The owner later retired `scripts/issue-branch.sh` (O2) |
+| 9 | The hook mode of the branch guard lives in the env var `KTEMPLATE_BRANCH_GUARD` today. A manifest key, for example `hierarchy.branchGuard`, would change the schema and the canonical form | Enforce mode per repo | [ ] Later. The owner chose the env var for issue #24 |
 
 ---
 
@@ -684,6 +689,25 @@ Workers append what they learned here, one dated line per note, with the task ID
 - 2026-12-01, E4, E5, E6: not measured. E4 needs 10 tasks on agent sessions. E5 needs 50 merged PRs of a child repo. E6 needs per-test timing from child repos.
 - 2026-12-01, T6: `check` takes 0.4 s to 0.9 s on an agentic scratch repo. Local kilint and the CI script gave the same verdict and error count on 3 fixtures.
 - 2026-12-01, T7: `ktemplate branch` read issues 16 and 12 in 1.5 s to 2.1 s with `--dry-run`. With `--title` and `--type`, it takes under 0.4 s with no network call.
+- 2026-12-01, E11 labelling rule: a flag on a bot or deploy branch is a false positive. A provider prefix must fail. A human name with no issue number must fail too. A flag on either of these counts as a true positive. The order matters here. The first back-test flagged 14 of 18 other names and missed the threshold. Then the owner added `bugfix` and set this rule. The threshold stayed as preregistered.
+- 2026-12-01, E11: 0 provider-prefixed names reached a remote in 90 days, across 230 names in 6 repos. The sources are `ls-remote` heads, PR head refs, repo events and workflow-run branches. GitHub keeps at most 300 repo events. So the event source reaches back 23 days for kTemplate, 12 for skiss and 0.3 for kifune. It reaches back 24 days for tutki and agenKic-hub, and 26 for obKidian. The other three sources have no such limit. The local kTemplate clone holds 3 `t3/` branches from the old launch flow. None of them reached the remote. So the guard prevents. It fixes no past leak.
+- 2026-12-01, E11 back-test: the types now include the branch types of the owner's git hook, so `bugfix` is new. 221 of 221 conforming names pass, and `main` passes. Of the 8 other names, 4 pass on the allowlist: `dependabot/`, 2 `release/` version branches and `gh-pages`. 4 fail: 2 `chore/`, 1 `ci/` and 1 `feat/` name with no issue number. Under the labelling rule these are true positives, so 0 of 8 other names fail wrongly, and E11 passes. Read literally as "other names that fail", the rate is 4 of 8, and E11 fails the 5 % threshold. Across all 230 names, the guard flags 4 (1.7 %). All 11 labelled provider names fail, also with `t3/` and `claude/` in the allowlist. `renovate/` left the allowlist, because no repo uses it.
+- 2026-12-01, E11 branch state at 14:20 UTC, from `collect.py --branches`:
+
+| Metric | kTemplate | skiss | kifune | tutki | agenKic-hub | obKidian |
+|:-------|:----------|:------|:-------|:------|:------------|:---------|
+| Names, all sources | 13 | 129 | 21 | 14 | 55 | 3 |
+| Provider names | 0 | 0 | 0 | 0 | 0 | 0 |
+| Live branches other than `main` | 3 | 30 | 18 | 0 | 22 | 2 |
+| Branch age p50, days | 0.0 | 12.1 | 0.1 | 23.1 | 0.2 | 281.5 |
+| Branch age p95, days | 0.0 | 23.0 | 0.3 | 23.1 | 29.5 | 281.5 |
+| Branches older than 7 days | 0 | 22 | 0 | 1 | 2 | 2 |
+
+- 2026-12-01, E11 fixture: three source repos are private, so `test/fixtures/refs/historical.txt` masks each slug letter to `a`. A parity run gave the same verdict for all 235 raw and masked names.
+- 2026-12-01, E12: three POST calls, and none made a ruleset. The full payload got HTTP 422 with `Invalid rule 'merge_queue': `, and the reason after the colon is empty. A payload with `merge_method: BOGUS` and a payload with no `grouping_strategy` both got HTTP 422 with `Invalid property /rules/0: data matches no possible input`. So the full payload passed the schema step, and GitHub refused the rule itself. This contrast is consistent with a repo that cannot use a merge queue. GitHub did not name the reason, so the preregistered pass holds only in part. The rulesets list was empty before and after.
+- 2026-12-01, E13: in a scratch repo with a bare remote, a real `git push origin HEAD:t3/x` exits 0 in warn mode and prints a `branch-guard[hook]` warning. In enforce mode it exits 1. `HEAD:task/1-x` exits 0 in both modes. In `test/medium/hook.test.mjs`, a tag push and a deletion pass. An earlier hook block that reads all of stdin does not hide the refs from the guard. The same test fails when the hook head does not save stdin.
+- 2026-12-01, E14: the draft PR #25 from `t3/guard-probe` ran green with one `branch-guard[ci]` warning annotation. The run is https://github.com/Kiriketsuki/kTemplate/actions/runs/46668437141. The PR is closed, and the branch is gone. The PR of issue #24 comes from its issue branch.
+- 2026-12-01, merge queue trigger: turn on a queue when two or more agent PRs a day pass CI on an old `main`. Each such PR then breaks `main` after the merge. The repo also needs an owner that GitHub allows to use a queue (E12).
 
 ---
 
