@@ -118,23 +118,23 @@ This section keeps four kinds of decision apart. Only the first two hold enginee
 | D4 | The CLI is one file, `ktemplate.mjs`, with the hierarchy commands as the `hierarchy` group. A repo runs it from kTemplate at `templateRef`, with no copy in the repo. E10 settles the offline hook path | One CLI and no vendored copy to drift |
 | D5 | No toggle reaches a workflow `if:`. The CLI decides at render time | This makes S1 testable. `check` can prove that no rendered workflow reads a toggle |
 | D6 | The ledger records each written file and its hash. The CLI removes only what the ledger lists | A user file never disappears because its path matches a template path |
-| D7 | Disable leaves outside state in place and prints the exact command that removes it. `--prune-remote` runs those commands | Deleted labels, branches and releases cannot come back. A person decides |
+| D7 | Disable leaves outside state in place and prints the exact command that removes it. `--prune-remote` runs those commands | Deleted labels, branches and releases cannot come back. The owner or the `Owner:` thread decides (P4) |
 | D8 | The canonical `hierarchy.json` uses the `levels` shape of hierarchy spec R1. The sKiss `skins` shape is version 0. `init` converts it | One shape for every reader. The conversion adds the missing `repo` level |
 | D9 | `entropySweep`, `sim` and the adapters write no file in the repo. They read the manifest | Zero files means zero leftovers when they turn off |
 | D10 | Private deny terms never enter the repo. The hygiene check reads them from outside | A public deny list of private terms is itself a leak |
 
 ### Preference decisions
 
-These are product calls. The spec proposes a default for each and waits for the owner. Each open call has a `NEEDS YOU:` line in [Open Questions](#open-questions).
+These are product calls. The owner settled each one on 2026-12-01.
 
-| ID | Question | Proposed default |
-|:---|:---------|:-----------------|
-| P1 | Which preset does a new personal repo get? | `standard` |
-| P2 | Does `standard` turn on `steLint`, and where? | `off`. A public user has no kilint install |
+| ID | Question | Decision |
+|:---|:---------|:---------|
+| P1 | Which preset does a new personal repo get? | `standard`. A repo gets `agentic` only by explicit choice |
+| P2 | Does `standard` turn on `steLint`, and where? | `off`. A public user has no kilint install. A personal repo can set `local` or `ci` |
 | P3 | Which older repos migrate, and by when? | Each repo migrates when next touched. `legacy-action` and the calendar version workflows get no fixes after 2027-03-01 |
-| P4 | What may an `Owner:` thread merge or tag without the owner? | Merge a green PR with an independent review. Never push a release tag |
+| P4 | What may an `Owner:` thread do without the owner? | Merge a green PR that has an independent review. Push a release tag. Run `--prune-remote`. It never turns `harness.fitness` off in kTemplate |
 | P5 | Which tag starts semver for kTemplate itself? | `v0.1.0` |
-| P6 | Does the owner rewrite the public git history to drop the old leaks? | No rewrite. The current tree is clean, and the history stays |
+| P6 | Does the owner rewrite the public git history to drop the old leaks? | Yes. The rewrite drops the employer name and the home path that commit `7018bc3` added. The repo has 0 forks and 0 stars. The rewrite runs after the build and research threads finish, and before any PR opens (T12) |
 
 ---
 
@@ -244,7 +244,7 @@ The core set is the same in every repo: `ktemplate.json` and `.ktemplate/lock.js
 
 ### release
 
-- A person pushes a tag `vX.Y.Z` on a commit that `main` holds. `release.yml` runs on that tag push only.
+- The owner or the `Owner:` thread pushes a tag `vX.Y.Z` on a commit that `main` holds (P4). `release.yml` runs on that tag push only.
 - The reusable release workflow checks that `main` holds the commit. Then it runs git-cliff for the notes and creates the GitHub release.
 - `ktemplate release --dry-run` prints `git cliff --bumped-version` and the tag command. It pushes nothing.
 - Sometimes an open GitHub Milestone has the tag as its title. With `hierarchy` on, the release then takes the milestone name and closes the milestone (hierarchy spec R11).
@@ -329,7 +329,7 @@ An adapter reads `ktemplate.json` from the default branch. It writes nothing int
 | Adapter | Reads | Does |
 |:--------|:------|:-----|
 | `cos` | `preset`, `harness.adapters` | Routes work for the repo to its `Owner:` thread |
-| `t3Owner` | every module | Applies the merge limits of P4. Runs the entropy sweep |
+| `t3Owner` | every module | Applies the limits of P4 to merges, release tags and `--prune-remote`. Runs the entropy sweep |
 | `skiss` | `branching`, `hierarchy` | Makes the branch on a feature claim, with the canonical level id |
 | `kifune` | `harness.testSizes.large` | Runs the large tests and other heavy jobs on a sandbox |
 | `kimemory` | `harness.sim` | Tags each event with the repo name. Refuses events for a repo with `sim` off |
@@ -475,7 +475,7 @@ kTemplate and every repo it makes can be public. The rules below hold for kTempl
 
 **Exemptions**: `.ktemplate/hygiene-allow.txt` lists a path and a rule id per line, with a reason. kTemplate allows only its own test fixtures there.
 
-**State of kTemplate on 2026-12-01**: The tree held the employer name in `docs/brief.md` and `docs/specs/todo/hierarchy-skins-spec.md`, and a home path in the spec. The commit before this spec removes them from the tree. The git history still holds them (P6).
+**State of kTemplate on 2026-12-01**: The tree held the employer name in `docs/brief.md` and `docs/specs/todo/hierarchy-skins-spec.md`, and a home path in the spec. The commit before this spec removes them from the tree. The git history still holds them. T12 rewrites the history to drop them (P6).
 
 ---
 
@@ -579,7 +579,7 @@ Feature: Modular toggles and presets
       Then ".githooks/pre-push" does not exist
       And "git config core.hooksPath" prints nothing
 
-  Rule: Outside state needs a person
+  Rule: Outside state needs an explicit prune
 
     Scenario: Disabling docs leaves the Pages branch and says so
       Given "docs" is on and the remote has a "visual-explainer" branch
@@ -627,6 +627,7 @@ Feature: Modular toggles and presets
 | T9 | Rewrite the CI-CD guide and the README for modules | Build: ci | T3, T4 | pending | Migration | `.github/CI-CD-Guide.md`, `README.md` | kilint reports no errors |
 | T10 | Run E1, E2 and the baseline table | Research: baseline | None | pending | Pending experiments | none | The raw numbers sit in Implementation Notes |
 | T11 | Move kTemplate onto its own manifest and remove the calendar version files | Build: ci | T2, T3, P5 | pending | Migration | repo root, `.github/` | `ktemplate check` exits 0 on kTemplate |
+| T12 | Rewrite the public history to drop the leaks of commit `7018bc3`, then force-push `main` | Owner: kTemplate | The build and research threads finish. No PR is open | pending | P6, H1, H3 | git history | `ktemplate check --history` reports no hit, and a fresh clone holds neither leak |
 
 ---
 
@@ -634,7 +635,7 @@ Feature: Modular toggles and presets
 
 - [ ] Every acceptance scenario passes in a scratch repo, with the log kept.
 - [ ] E1 to E9 have results in Implementation Notes, and the owner confirms or changes each provisional decision.
-- [ ] `ktemplate check --history` on kTemplate reports no H1, H2, H4 or H5 hit after the P6 call. H3 passes with the owner's deny file.
+- [ ] `ktemplate check --history` on kTemplate reports no H1, H2, H4 or H5 hit after the T12 rewrite. H3 passes with the owner's deny file.
 - [ ] A repo with no `ktemplate.json` keeps working with today's handler until it runs `init`.
 - [ ] `kilint` from `Kiriketsuki/agenKic-hub` reports no errors on `docs/` and `.github/CI-CD-Guide.md`.
 
@@ -644,26 +645,14 @@ Feature: Modular toggles and presets
 
 | # | Question | Blocks | Resolved |
 |:--|:---------|:-------|:---------|
-| 1 | P1: default preset for a new personal repo | `init` default | [ ] |
-| 2 | P2: `steLint` value in `standard` | T1 | [ ] |
-| 3 | P3: legacy cutoff | T9 | [ ] |
-| 4 | P4: `Owner:` merge and tag limits | `t3Owner` adapter | [ ] |
-| 5 | P5: first semver tag of kTemplate | T11 | [ ] |
-| 6 | P6: history rewrite for the old leaks | Exit criteria | [ ] |
+| 1 | P1: default preset for a new personal repo | `init` default | [x] `standard` |
+| 2 | P2: `steLint` value in `standard` | T1 | [x] `off` |
+| 3 | P3: legacy cutoff | T9 | [x] Migrate when next touched. No legacy fixes after 2027-03-01 |
+| 4 | P4: `Owner:` merge and tag limits | `t3Owner` adapter | [x] Merge, tag and prune. Never turn off fitness in kTemplate |
+| 5 | P5: first semver tag of kTemplate | T11 | [x] `v0.1.0` |
+| 6 | P6: history rewrite for the old leaks | Exit criteria | [x] Rewrite in T12 |
 | 7 | This spec has no issue. The repo files an issue before the build threads open PRs | PR links | [ ] |
-| 8 | The launch message gives the local branch helper to `Build: ci`. T7 here gives `ktemplate branch` to `Build: harness`, because the CLI is one file under `scripts/`. `Owner: kTemplate` picks one | T7 | [ ] |
-
-NEEDS YOU: P1. Which preset does a new personal repo get: `minimal`, `standard` or `agentic`? Proposed: `standard`, with `agentic` by explicit choice.
-
-NEEDS YOU: P2. Does `standard` turn on STE lint? Proposed: `off`, because a public user has no kilint. Your own repos can set `local` or `ci`.
-
-NEEDS YOU: P3. Legacy cutoff. Proposed: each older repo migrates when next touched, and `legacy-action` plus the calendar version workflows get no fixes after 2027-03-01.
-
-NEEDS YOU: P4. `Owner:` limits. Proposed: an `Owner:` thread merges a green PR that has an independent review. It never pushes a release tag, never runs `--prune-remote`, and never turns `harness.fitness` off in kTemplate.
-
-NEEDS YOU: P5. First semver tag for kTemplate. Proposed: `v0.1.0`, because the module contract can still change.
-
-NEEDS YOU: P6. Rewrite the public history to drop the old employer name and home path? Proposed: no rewrite. The tree is clean now, and a rewrite breaks every clone and fork.
+| 8 | The launch message gives the local branch helper to `Build: ci`. T7 here gives `ktemplate branch` to `Build: harness`, because the CLI is one file under `scripts/`. `Owner: kTemplate` picks one | T7 | [x] `Build: harness` owns `ktemplate branch` in `scripts/ktemplate.mjs`. The shell script of `Build: ci` stays a standalone prototype until the two merge |
 
 ---
 
