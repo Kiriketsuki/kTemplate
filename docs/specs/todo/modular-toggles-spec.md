@@ -93,7 +93,7 @@ This section keeps four kinds of decision apart. Only the first two hold enginee
 
 ### Pending experiments
 
-`Research: baseline` owns E1 to E3. `Build: harness` owns E4 to E10. Each result goes into [Implementation Notes](#implementation-notes) with its raw numbers. Until a result lands, the decision it settles stays provisional.
+`Research: baseline` owns E1 to E3. `Build: harness` owns E4 to E10. The build thread of issue #24 owns E11 to E14. Each result goes into [Implementation Notes](#implementation-notes) with its raw numbers. Until a result lands, the decision it settles stays provisional.
 
 | ID | Question | Method | Pass | Settles |
 |:---|:---------|:-------|:-----|:--------|
@@ -107,6 +107,10 @@ This section keeps four kinds of decision apart. Only the first two hold enginee
 | E8 | Does one `pre-push` hook run the same on Windows Git Bash and on Linux? | Run the rendered hook on both | Same exit codes for the same fixtures | Z2 |
 | E9 | Is `sync` idempotent? | A property test: random toggle sequences on all three presets, then `sync` twice | The second `sync` writes nothing in every case | Z3 |
 | E10 | Does a hook run the CLI with no network? | Run `sync` once online, then the `pre-push` hook with the network off, on Windows and Linux | The hook passes from the npm cache | D4 distribution |
+| E11 | How often does a provider-prefixed branch name reach a remote, and does one pattern split good names from bad? | Collect every remote branch name of kTemplate, skiss, kifune, tutki, agenKic-hub and obKidian from `git ls-remote`, PR head refs and repo events. Count `t3/`, `claude/`, `codex/` and `copilot/` names per repo for 90 days. Back-test `isValidRemoteRef` on the list | The pattern flags 100 % of provider-prefixed names and passes 100 % of `<type>/<n>-<slug>` names. With the allowlist, 5 % or fewer of the other names fail | The guard pattern and its allowlist |
+| E12 | Does a personal repo accept a `merge_queue` ruleset rule? | Create one ruleset with enforcement `disabled` and a `merge_queue` rule on kTemplate. Record the response, then delete the ruleset | GitHub answers with 201 or names the refusal. After the delete, `rulesets` lists none of ours | Merge-queue eligibility |
+| E13 | Does the `pre-push` guard catch a provider-prefixed push? | A scratch repo with a bare remote. Real `git push` of `HEAD:t3/x`, `HEAD:task/1-x`, a tag and a deletion, in warn and enforce mode, also with another hook block first | Warn mode exits 0 with a `hook` warning. Enforce mode exits non-zero for `t3/x` only. The other three pushes exit 0 | The hook layer |
+| E14 | Does the CI step warn on a real provider-prefixed PR? | Push `t3/guard-probe`, open a draft PR, read the run log, then close the PR and delete the branch | The run is green and shows one `ci` warning for the branch. The issue-branch PR shows no branch warning | The CI layer |
 
 ### Design decisions
 
