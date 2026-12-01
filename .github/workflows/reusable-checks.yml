@@ -77,7 +77,9 @@ jobs:
               env:
                   ACTIONLINT_VERSION: ${{ inputs.actionlint-version }}
               run: |
-                  if ! ls .github/workflows/*.yml .github/workflows/*.yaml >/dev/null 2>&1; then
+                  # ls fails when one of two globs matches nothing, so the step uses find.
+                  found=$(find .github/workflows -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null | head -n 1)
+                  if [ -z "$found" ]; then
                     echo "No workflow files. actionlint skips."
                     exit 0
                   fi
