@@ -96,7 +96,7 @@ updated: 2026-11-08
 | `scripts/hierarchy.mjs` | New. `check`, `labels`, `templates` and `init`, Node standard library only, `gh` for labels |
 | `test/hierarchy.test.mjs`, `test/fixtures/hierarchy/` | New. `node --test` cases for every check rule and both skins |
 | `.github/ISSUE_TEMPLATE/*.yml` | Rendered from the skin. Epic gains `Integration branch`. Task gains `Parallel worktree` |
-| `.github/workflows/issue-branch-handler.yml` | Reads the skin, applies the branch rules, the base order and the milestone copy |
+| `.github/ci-templates/issue-branch-handler.yml` | Reads the skin, applies the branch rules, the base order and the milestone copy |
 | `.github/workflows/release.yml` | R11, after Open Question 1 |
 | `.github/CI-CD-Guide.md` | R13 |
 
@@ -255,8 +255,8 @@ Feature: Hierarchy skins
 | T1 | Add the schema, both skins, `hierarchy.json` and `hierarchy.mjs check` | High | None | pending | R1, R2, R3, R4, R12 | `hierarchy.json`, `skins/`, `schemas/`, `scripts/hierarchy.mjs`, `test/` | `node --test test/` exits 0, and `node scripts/hierarchy.mjs check` exits 0 |
 | T2 | Add `hierarchy.mjs labels` with `--dry-run` | High | T1 | pending | R5 | `scripts/hierarchy.mjs`, `test/` | In the scratch repo, a second `labels --dry-run` prints `no changes` |
 | T3 | Add `hierarchy.mjs templates` and render the issue templates | High | T1 | pending | R4, R6 | `scripts/hierarchy.mjs`, `.github/ISSUE_TEMPLATE/` | `node scripts/hierarchy.mjs templates --check` exits 0 |
-| T4 | Make the handler read the skin, apply the branch rules and the base order | High | T1, T3 | pending | R7, R8, R9 | `.github/workflows/issue-branch-handler.yml` | In the scratch repo, the seven Scenario Outline rows give the stated results |
-| T5 | Add the milestone copy and the split-milestone warning | Med | T4 | pending | R10 | `.github/workflows/issue-branch-handler.yml` | In the scratch repo, both milestone scenarios give the stated results |
+| T4 | Make the handler read the skin, apply the branch rules and the base order | High | T1, T3 | pending | R7, R8, R9 | `.github/ci-templates/issue-branch-handler.yml` | In the scratch repo, the seven Scenario Outline rows give the stated results |
+| T5 | Add the milestone copy and the split-milestone warning | Med | T4 | pending | R10 | `.github/ci-templates/issue-branch-handler.yml` | In the scratch repo, both milestone scenarios give the stated results |
 | T6 | Update the CI-CD guide | Med | T4 | pending | R13 | `.github/CI-CD-Guide.md` | The guide names all nine ids, both skins and the three commands, and kilint reports no errors |
 | T7 | Add `hierarchy.mjs init` for older repos | Med | T2, T3 | pending | R14 | `scripts/hierarchy.mjs`, `test/` | `init --skin legacy` in a copy of an older repo exits 0 and `check` then exits 0 |
 | T8 | Apply the version decision from Open Question 1, then name releases after milestones | Low | T4 | pending | R11 | `VERSION`, `.github/workflows/` | A test tag `v0.0.1` creates a release named after its milestone, or the guide records why R11 waits |

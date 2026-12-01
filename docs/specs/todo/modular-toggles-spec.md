@@ -236,25 +236,26 @@ The manifest holds no secret, no machine path, no user name and no email. The re
 | `branching` | `local`, `legacy-action`, `off` | `legacy-action`: owned `.github/workflows/issue-branch-handler.yml`, owned `.github/actions/sanitize-branch-name/action.yml` | `legacy-action`: `start` label, `BRANCH_BASE` variable | none |
 | `hierarchy` | object | owned `hierarchy.json`, owned `.github/ISSUE_TEMPLATE/*.yml`, owned `.github/PULL_REQUEST_TEMPLATE.md` | type labels | none |
 | `harness` | `false`, object | see [Harness](#harness) | see [Harness](#harness) | none |
-| `steLint` | `off`, `local`, `ci` | `local`: block in `.githooks/pre-push`. `ci`: job in `ci.yml` | `local`: `core.hooksPath` | `ci` needs `ci` |
-| `docs` | bool | owned `.github/workflows/deploy-docs.yml` | `visual-explainer` branch, Pages setting | none |
-| `publish.docker` | bool | owned `.github/workflows/publish-docker.yml` | registry images | `release`, a `Dockerfile` |
-| `publish.npm` | bool | owned `.github/workflows/publish-npm.yml` | `NPM_TOKEN` secret, npm versions | `release`, a `package.json` |
+| `steLint` | `off`, `local`, `ci` | `local`: block in `.githooks/pre-push`. `ci`: owned `.github/workflows/ste-lint.yml` | `local`: `core.hooksPath` | `ci` needs `ci` |
+| `docs` | bool | owned `.github/workflows/visual-explainer.yml` | `visual-explainer` branch, Pages setting | none |
+| `publish.docker` | bool | owned `.github/workflows/docker.yml` | ghcr.io images | `release`, a `Dockerfile` |
+| `publish.npm` | bool | owned `.github/workflows/npm.yml` | npm versions in GitHub Packages | `release`, a `package.json` |
+
+**Callers**: `.github/ci-templates/<name>.yml` is the one source of every caller. `ktemplate sync` renders each caller from it. A caller pins `Kiriketsuki/kTemplate` at `templateRef`, and kTemplate itself calls its own library by `./` path. `scripts/ci-modules.sh` stays as the path for a repo with no manifest. Both tools write the same bytes, and `test/medium/callers.test.mjs` proves it.
 
 The core set is the same in every repo: `ktemplate.json` and `.ktemplate/lock.json`. The ledger also lists `.githooks/pre-push` under `core` while one or more hook blocks are on. No module owns the core set.
 
 ### ci
 
-- `ci.yml` runs on `pull_request` to `main` and on `workflow_dispatch`. It does not run on `push`. Trunk-based work merges through PRs, so a push run repeats the PR run.
-- The CLI renders one job per enabled check. Each job calls a reusable workflow in kTemplate at `templateRef`.
+- `ci.yml` runs on `pull_request` to `main` and on `push` to `main`. A PR body edit starts no job, and the concurrency group holds the event action, so that edit never cancels a real run.
+- The CLI renders one job per enabled check. Each job calls a reusable workflow in kTemplate at `templateRef`. Today only `checks` exists. The other jobs wait for their reusable workflows.
 
 | Job | Rendered when | Reusable workflow |
 |:----|:--------------|:------------------|
-| `checks` | always, while `ci` is on | `reusable-checks.yml`: `ktemplate check`, then each `ci.run` line |
-| `fitness` | `harness.fitness` is on | `reusable-fitness.yml` |
-| `verifier` | `harness.immutableVerifier` is on | `reusable-verifier.yml` |
-| `medium` | `harness.testSizes.medium` is on | `reusable-tests.yml` with `size: medium` |
-| `ste-lint` | `steLint` is `ci` | `reusable-ste-lint.yml` |
+| `checks` | always, while `ci` is on | `reusable-checks.yml`: the PR title check, actionlint, then the `command` input. `ci.run` fills that input. With no `ci.run`, the job runs `scripts/checks.sh all` |
+| `fitness` | `harness.fitness` is on | `reusable-fitness.yml`. Not built yet |
+| `verifier` | `harness.immutableVerifier` is on | `reusable-verifier.yml`. Not built yet |
+| `medium` | `harness.testSizes.medium` is on | `reusable-tests.yml` with `size: medium`. Not built yet |
 
 ### release
 
@@ -278,13 +279,13 @@ The core set is the same in every repo: `ktemplate.json` and `.ktemplate/lock.js
 ### steLint
 
 - `local`: a marked block in `.githooks/pre-push` runs kilint on the changed Markdown files and on the commit messages of the push.
-- `ci`: the `ste-lint` job in `ci.yml`. It replaces today's `ste-lint.yml`.
+- `ci`: the `ste-lint.yml` caller, which calls `reusable-ste-lint.yml`.
 - When kilint is missing, the hook exits 1 and prints how to get it. It never skips in silence.
 
 ### docs and publish
 
-- `docs` renders today's Pages workflow. It stays off in every preset.
-- `publish.docker` and `publish.npm` run on `release: published`. They hold no `detect` job. `check` fails when `publish.docker` is on and the repo has no `Dockerfile`. The same rule holds for npm and `package.json`.
+- `docs` renders the `visual-explainer.yml` caller. It stays off in every preset.
+- `publish.docker` and `publish.npm` run on the push of a semver tag. A release that `GITHUB_TOKEN` makes starts no other workflow, so a `release: published` trigger never fires. They hold no `detect` job. `check` fails when `publish.docker` is on and the repo has no `Dockerfile`. The same rule holds for npm and `package.json`.
 
 ### Harness
 
@@ -479,7 +480,7 @@ kTemplate and every repo it makes can be public. The rules below hold for kTempl
 | H2 | No KIMemory record | The KIMemory id form `<host>.<E\|F\|P\|A>-<16 Crockford chars>`, and JSONL lines with an `op` of `fact.`, `problem.` or `attempt.` |
 | H3 | No private term | Terms from outside the repo. See below |
 | H4 | No secret | Common token prefixes and private key headers |
-| H5 | No personal email | Any email except a `noreply` address |
+| H5 | No personal email | Any email except a `noreply` address or an address on a reserved test domain (RFC 2606 and RFC 6761) |
 
 **Private terms**: The CLI reads them from `$KTEMPLATE_DENY_FILE` on a machine and from the `KTEMPLATE_DENY` Actions secret in CI. The repo holds the code of H3, never its terms. Employer names and internal project names belong in that list. A hit prints the rule id and `path:line`, never the term.
 
@@ -521,10 +522,11 @@ kTemplate and every repo it makes can be public. The rules below hold for kTempl
 | `VERSION`, `scripts/version-package.mjs` | none | Removed (S2) |
 | `version-bump.yml`, `manual-version-bump.yml`, `version-validation.yml` | none | Removed (S2) |
 | `release.yml` | `release` | Replaced by the tag caller |
-| `issue-branch-handler.yml`, `sanitize-branch-name` | `branching` | Rendered under `legacy-action` only |
-| `docker-publish.yml`, `publish-npm.yml` | `publish` | Replaced by callers with no `detect` job |
-| `ste-lint.yml` | `steLint` | Replaced by the `ste-lint` job |
-| `deploy-docs.yml` | `docs` | Rendered when `docs` is on |
+| `issue-branch-handler.yml`, `sanitize-branch-name` | `branching` | Rendered under `legacy-action` only. Off in kTemplate |
+| `scripts/issue-branch.sh` | none | Removed. `ktemplate branch` replaces it (O2) |
+| `docker-publish.yml`, `publish-npm.yml` | `publish` | Replaced by the `docker.yml` and `npm.yml` callers, with no `detect` job |
+| `ste-lint.yml` | `steLint` | Rendered as a caller when `steLint` is `ci` |
+| `deploy-docs.yml` | `docs` | Replaced by the `visual-explainer.yml` caller |
 | `.github/ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md` | `hierarchy` | Rendered from the skin |
 | `cliff.toml` | `release` | Seeded |
 | `.github/CI-CD-Guide.md` | none | Rewritten for modules (T9) |
@@ -675,6 +677,13 @@ Feature: Modular toggles and presets
 Workers append what they learned here, one dated line per note, with the task ID or the experiment ID.
 
 - 2026-12-01, T12: `Owner: kTemplate` rewrote the history. `main` moved from `df861fd` to `2dd6192`, and commit `7018bc3` no longer sits on `main`.
+- 2026-12-01, E7: 7 of 7 bad PRs caught, 0 false positives on the clean control. Five bad fixtures are a weakened golden file, an STE failure, a bad `hierarchy.json`, an over-budget Small test and a leaked home path. Two more try to turn the verifier off, by hand and with `toggle`. Each runs through `check`, `test small` and a real `git push`. The change-detector mock fixture is not built.
+- 2026-12-01, E8: the rendered hook gives the same exit codes on Windows Git Bash and on Linux for every E7 fixture. The Linux run used WSL Arch with Node 24.14.
+- 2026-12-01, E9: 3 presets with 40 random toggles each. The second `sync` printed `no changes` every time, and `check` exited 0 after each accepted toggle.
+- 2026-12-01, E10: only the fail-closed path is proven. With an empty npm cache and no network, the hook exits 1 and prints the `sync` command. The cache path waits for a `package.json` with `bin` and the first tag.
+- 2026-12-01, E4, E5, E6: not measured. E4 needs 10 tasks on agent sessions. E5 needs 50 merged PRs of a child repo. E6 needs per-test timing from child repos.
+- 2026-12-01, T6: `check` takes 0.4 s to 0.9 s on an agentic scratch repo. Local kilint and the CI script gave the same verdict and error count on 3 fixtures.
+- 2026-12-01, T7: `ktemplate branch` read issues 16 and 12 in 1.5 s to 2.1 s with `--dry-run`. With `--title` and `--type`, it takes under 0.4 s with no network call.
 
 ---
 

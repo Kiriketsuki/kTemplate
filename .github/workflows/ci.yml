@@ -17,8 +17,9 @@ on:
 permissions:
     contents: read
 
+# A PR body edit gets its own group, so its skipped run never cancels a real run.
 concurrency:
-    group: ci-${{ github.ref }}
+    group: ci-${{ github.ref }}-${{ github.event.action == 'edited' && 'edited' || 'run' }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
