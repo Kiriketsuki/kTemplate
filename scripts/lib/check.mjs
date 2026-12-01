@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cutBlocks, lf, sha256 } from './blocks.mjs'
+import { REF_ALLOW, refTypes, remoteRefProblem } from './branch.mjs'
 import { changeSet, parseAddedLines, resolveBase, showFile, trackedFiles } from './git.mjs'
 import { validateHierarchy } from './hierarchy.mjs'
 import { denyTerms, readAllow, scanFiles } from './hygiene.mjs'
@@ -17,7 +18,7 @@ import { run as runSte } from './ste.mjs'
 import { CI_JOBS, deadStepProblems, jobsOf } from './workflows.mjs'
 
 const BINARY_RE = /\.(png|jpe?g|gif|ico|webp|pdf|zip|gz|tgz|woff2?|ttf|otf|exe|dll|so|dylib|jar)$/i
-export const GROUPS = Object.freeze(['drift', 'fitness', 'verifier', 'ste'])
+export const GROUPS = Object.freeze(['drift', 'fitness', 'verifier', 'ste', 'branchref'])
 
 export function loadManifest(target) {
   const path = join(target, MANIFEST_FILE)
@@ -191,6 +192,31 @@ export function historyHits(target, { terms, allow }) {
   return hits
 }
 
+// The branch guard of the pre-push hook (issue #24). The hook head saves the
+// pre-push stdin in KT_PUSH_REFS once, so this group never reads stdin. Each
+// line is "<local ref> <local sha> <remote ref> <remote sha>". A tag push and a
+// deletion (a local sha of zeros) pass. KTEMPLATE_BRANCH_GUARD=enforce turns a
+// warning into a failure.
+export const ZERO_SHA = /^0+$/
+export function branchRefProblems(target, env) {
+  const text = env.KT_PUSH_REFS ?? ''
+  const enforce = env.KTEMPLATE_BRANCH_GUARD === 'enforce'
+  const out = { warnings: [], fails: [] }
+  if (text.trim() === '') return out
+  const types = refTypes(target)
+  for (const line of text.split(/\r?\n/)) {
+    const [, localSha, remoteRef] = line.trim().split(/\s+/)
+    if (!remoteRef?.startsWith('refs/heads/') || ZERO_SHA.test(localSha ?? '')) continue
+    const problem = remoteRefProblem(remoteRef, { types, allow: REF_ALLOW })
+    if (problem === null) continue
+    const name = remoteRef.slice('refs/heads/'.length)
+    const msg = `branch-guard[hook] ${name}: ${problem}. Use <type>/<issue>-<slug>, for example task/24-add-the-guard.`
+    if (enforce) out.fails.push(msg)
+    else out.warnings.push(`warning ${msg}`)
+  }
+  return out
+}
+
 // The union rule: one diff cannot narrow the globs that judge it. With a base
 // manifest, the check uses the union of the base and head "code" and "verifier"
 // globs, so a diff that empties "code" still counts its own code paths.
@@ -276,6 +302,11 @@ export function runCheck(target, options = {}) {
       if (r.status === 'fail') fails.push(...r.messages.map((m) => `ste ${m}`))
       else lines.push(...r.messages.map((m) => `ste ${m}`))
     }
+  }
+  if (only.has('branchref')) {
+    const r = branchRefProblems(target, env)
+    lines.push(...r.warnings)
+    fails.push(...r.fails)
   }
   const ms = Math.round(performance.now() - started)
   const all = [...lines, ...hygieneHits, ...fails]

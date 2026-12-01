@@ -44,6 +44,9 @@ export const HOOK_BLOCKS = Object.freeze([
   { module: 'harness.immutableVerifier', on: (m) => isOn(m, 'harness.immutableVerifier'), cmd: 'kt check --only verifier || exit $?' },
   { module: 'harness.testSizes.small', on: (m) => isOn(m, 'harness.testSizes.small'), cmd: 'kt test small || exit $?' },
   { module: 'steLint', on: (m) => m.modules.steLint === 'local', cmd: 'kt check --only ste || exit $?' },
+  // The branch guard turns on only with the harness, so a standard repo gets no
+  // new hook. Its CI step still checks the branch name.
+  { module: 'hierarchy', on: (m) => isOn(m, 'hierarchy') && isOn(m, 'harness'), cmd: 'kt check --only branchref || exit $?' },
 ])
 
 function agentBlocks(ctx) {
@@ -77,6 +80,14 @@ function renderHook(ctx) {
     '  echo "ktemplate: the CLI at $REF is not in the npm cache. Run: npx --yes github:Kiriketsuki/kTemplate#$REF sync" >&2',
     '  exit 1',
     'fi',
+    '# git gives the pushed refs on stdin. The head reads stdin once, so a block',
+    '# that reads stdin first cannot hide the refs from the branch guard. A hook',
+    '# that a person runs in a terminal reads nothing.',
+    'KT_PUSH_REFS=""',
+    'if [ ! -t 0 ]; then',
+    '  KT_PUSH_REFS=$(cat)',
+    'fi',
+    'export KT_PUSH_REFS',
   ].join('\n')
   return `${compose(head, hookBlocks(ctx), 'sh').replace(/\n$/, '')}\nexit 0\n`
 }

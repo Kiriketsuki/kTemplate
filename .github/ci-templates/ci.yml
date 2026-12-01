@@ -1,7 +1,8 @@
 name: CI
 
 # Core checks module. scripts/ci-modules.sh installs this caller. The job runs
-# the PR title check, actionlint and the repo check command in one runner.
+# the PR title check, the branch name check, actionlint and the repo check
+# command in one runner.
 
 on:
     pull_request:
@@ -13,6 +14,11 @@ on:
     push:
         branches:
             - main
+    # A merge queue runs the job on its temporary branch. The reusable workflow
+    # skips the PR title and branch steps there, so the job runs the check
+    # command only. With no queue, this trigger never fires.
+    merge_group:
+        types: [checks_requested]
 
 permissions:
     contents: read

@@ -62,6 +62,55 @@ export function branchName(level, number, title) {
   return name
 }
 
+// The remote branch rule (issue #24). A provider prefix is never valid, even
+// when an allowlist names it. The default branch "main" always passes.
+export const PROVIDER_PREFIXES = Object.freeze(['t3', 'claude', 'codex', 'copilot'])
+
+// The branch types of the owner's global git hook. The owner made this list part of the rule on 2026-12-01.
+export const BRANCH_TYPES = Object.freeze([
+  'feature', 'task', 'bug', 'bugfix', 'hotfix', 'refactor', 'docs', 'test', 'chore', 'perf', 'ci', 'release', 'saga', 'epic',
+])
+
+// The level ids and kind ids of both skins, the commit types (hierarchy spec R1,
+// R12), then the branch types that the first two lists lack.
+export const REF_TYPES = Object.freeze([
+  'product', 'initiative', 'saga', 'repo', 'milestone', 'epic', 'feature', 'task', 'checklist', 'bug', 'hotfix',
+  'feat', 'fix', 'refactor', 'docs', 'test', 'chore', 'perf', 'ci', 'release', 'bugfix',
+])
+
+// The E11 back-test picked these names: a bot prefix, version branches, the Pages
+// branch and the branch of the docs module. An entry with a trailing "/" is a prefix.
+export const REF_ALLOW = Object.freeze(['dependabot/', 'release/', 'gh-pages', 'visual-explainer'])
+
+// Reads the types of a repo: the ids of hierarchy.json, its commit types and
+// BRANCH_TYPES. A repo with no hierarchy.json gets REF_TYPES.
+export function refTypes(target) {
+  const path = join(target, 'hierarchy.json')
+  if (!existsSync(path)) return [...REF_TYPES]
+  const doc = JSON.parse(readFileSync(path, 'utf8'))
+  const ids = [...Object.keys(doc.levels ?? {}), ...Object.keys(doc.kinds ?? {}), ...(doc.commitTypes ?? []), ...BRANCH_TYPES]
+  return [...new Set(ids)]
+}
+
+const allowed = (name, allow) => allow.some((a) => (a.endsWith('/') ? name.startsWith(a) : name === a))
+// A type id is lower case, so the pattern needs no escape. Other ids drop out.
+const safeTypes = (types) => types.filter((t) => /^[a-z0-9-]+$/.test(t))
+
+// Gives the reason a remote ref fails the rule, or null when it passes. The ref
+// is a branch name or a full "refs/heads/<name>" ref.
+export function remoteRefProblem(ref, { types = REF_TYPES, allow = REF_ALLOW } = {}) {
+  const name = ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref
+  const first = name.split('/')[0]
+  if (name.includes('/') && PROVIDER_PREFIXES.includes(first)) return `"${first}/" is a provider prefix, which is never valid`
+  if (name === 'main' || allowed(name, allow)) return null
+  const re = new RegExp(`^(${safeTypes(types).join('|')})/[0-9]+-[a-z0-9-]+$`)
+  return re.test(name) ? null : 'the name does not match <type>/<issue>-<slug>'
+}
+
+export function isValidRemoteRef(ref, options = {}) {
+  return remoteRefProblem(ref, options) === null
+}
+
 export function parseBranchOff(body) {
   const m = /^\s*(?:\*\*)?Branch off:?(?:\*\*)?:?\s*`?([\w./-]+)`?\s*$/im.exec(body ?? '')
   return m ? m[1] : null
