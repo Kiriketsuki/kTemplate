@@ -38,21 +38,15 @@ assert_fails() {
 	if out=$("$@" 2>&1); then fail "$name" "the command passed: $out"; else pass "$name"; fi
 }
 
-# mktemp_dir makes a temp dir that the EXIT trap removes.
-TMP_DIRS=()
+# TMP_ROOT holds every temp dir of one test file. The parent shell makes it,
+# so the EXIT trap removes it even when mktemp_dir runs in a subshell.
+TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/ktemplate-ci.XXXXXX")
+trap 'rm -rf "$TMP_ROOT"' EXIT
+
+# mktemp_dir makes a temp dir under TMP_ROOT.
 mktemp_dir() {
-	local d
-	d=$(mktemp -d "${TMPDIR:-/tmp}/ktemplate-ci.XXXXXX")
-	TMP_DIRS+=("$d")
-	printf '%s\n' "$d"
+	mktemp -d "$TMP_ROOT/d.XXXXXX"
 }
-cleanup() {
-	local d
-	for d in ${TMP_DIRS[@]+"${TMP_DIRS[@]}"}; do
-		rm -rf "$d"
-	done
-}
-trap cleanup EXIT
 
 # new_repo DIR makes a repo with one commit on main and a bare origin.
 new_repo() {

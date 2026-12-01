@@ -93,6 +93,17 @@ assert_eq "disable removes the caller" "$(expected_list ci)" "$(workflow_list "$
 assert_fails "enable refuses an unknown module" bash -c "cd '$dir' && bash scripts/ci-modules.sh enable harness"
 assert_fails "init refuses a bad ref" bash -c "cd '$dir' && bash scripts/ci-modules.sh init --ref 'v1;rm' ci"
 
+# A full template copy: every tracked file, as GitHub copies it. After init,
+# its own check command must pass, so the default ci module stays green.
+full=$(mktemp_dir)/full
+mkdir -p "$full"
+(cd "$REPO_ROOT" && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) | tar -xf - -C "$full"
+git -C "$full" init --quiet -b main
+git -C "$full" remote add origin "https://github.com/example/consumer.git"
+(cd "$full" && bash scripts/ci-modules.sh init --ref v1 >/dev/null)
+assert_eq "full copy: init leaves only ci and release" "$(expected_list ci release)" "$(workflow_list "$full")"
+assert_ok "full copy: scripts/checks.sh all passes after init" bash -c "cd '$full' && bash scripts/checks.sh all"
+
 assert_ok "kTemplate callers match their templates" bash -c "cd '$REPO_ROOT' && bash scripts/ci-modules.sh check --self"
 
 finish "ci_modules_test"

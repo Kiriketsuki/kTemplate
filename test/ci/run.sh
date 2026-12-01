@@ -6,8 +6,27 @@
 set -uo pipefail
 
 dir=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$dir/../.." && pwd)
 status=0
+
+# A repo made from the template calls the library in kTemplate and has no copy
+# after scripts/ci-modules.sh init. The tests of the library then skip, and the
+# tests of the scripts that the repo keeps still run.
+library_tests=" ci_modules_test flows_test lint_test "
+has_library=1
+[ -f "$root/.github/workflows/reusable-checks.yml" ] || has_library=0
+
 for t in "$dir"/*_test.sh; do
+	name=$(basename "$t" .sh)
+	case "$library_tests" in
+	*" $name "*)
+		if [ "$has_library" -eq 0 ]; then
+			echo "$name: skipped, because this repo has no reusable library"
+			echo
+			continue
+		fi
+		;;
+	esac
 	if ! bash "$t"; then
 		status=1
 	fi

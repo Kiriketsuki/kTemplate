@@ -76,7 +76,8 @@ main() {
 	if [ "$auto" -eq 1 ]; then
 		[ -z "$tag" ] || die "give a tag or --auto, not both."
 		command -v git-cliff >/dev/null 2>&1 || die "--auto needs git-cliff on PATH. Pass the tag instead."
-		tag=$(git-cliff --bumped-version 2>/dev/null) || die "git-cliff could not compute the next version."
+		# --offline skips the GitHub API. The version needs only the commits.
+		tag=$(git-cliff --offline --bumped-version 2>/dev/null) || die "git-cliff could not compute the next version."
 	fi
 	[ -n "$tag" ] || die "give a tag such as v1.2.0, or --auto."
 	is_semver "$tag" || die "the tag '$tag' is not semver. Use vMAJOR.MINOR.PATCH, for example v1.2.0 or v1.2.0-rc.1."

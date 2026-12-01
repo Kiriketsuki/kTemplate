@@ -102,7 +102,7 @@ Without `--title` and `--type`, the script reads the issue with one `gh` call. I
 3. Run `scripts/release-tag.sh v1.4.0 --push`.
 4. Wait for the `Release` run. It makes the GitHub Release.
 
-`scripts/release-tag.sh --auto --push` asks `git-cliff` for the next version from the Conventional Commits. The script needs `git-cliff` on PATH for `--auto`.
+`scripts/release-tag.sh --auto --push` asks `git-cliff` for the next version from the Conventional Commits. The script needs `git-cliff` on PATH for `--auto`. It runs `git-cliff --offline`, so it makes no GitHub API call.
 
 The script refuses a tag in these cases:
 
@@ -111,7 +111,7 @@ The script refuses a tag in these cases:
 - HEAD differs from `origin/main`.
 - The tag exists, or it is not greater than the latest semver tag.
 
-A person pushes the tag, because a tag that the workflow token pushes starts no other workflow. The `docker` and `npm` modules need that tag push.
+The first semver tag of kTemplate is `v0.1.0`. A person or an `Owner:` thread pushes the tag. A tag that the workflow token pushes starts no other workflow. The `docker` and `npm` modules need that tag push.
 
 ### Milestones
 
@@ -127,9 +127,22 @@ Versions are semver. The old calendar scheme (`YY.Major.Minor.Patch`) is gone. T
 
 `cliff.toml` reads only strict semver tags, so the old tags do not reach the notes.
 
+## Migrate an older repo
+
+An older repo made from kTemplate migrates when someone next works on it. Nobody migrates every repo at once.
+
+1. Copy `scripts/ci-modules.sh`, `scripts/issue-branch.sh`, `scripts/release-tag.sh`, `.github/ci-templates/` and `cliff.toml` from kTemplate.
+2. Run `scripts/ci-modules.sh init ci release --ref <kTemplate tag>`, and name any other module the repo needs.
+3. Remove `VERSION`, `scripts/version-package.mjs`, `version-bump.yml`, `version-validation.yml`, `manual-version-bump.yml`, `docker-publish.yml`, `publish-npm.yml` and `deploy-docs.yml`. `init` already replaces `release.yml`.
+4. Push the first semver tag with `scripts/release-tag.sh`.
+
+The legacy workflows get no fixes after 2027-03-01. This covers the calendar version workflows and the old copies of the branch handler.
+
 ## PR titles
 
 The `ci` module checks each PR title. The form is `<type>[(scope)]: <description>`. The types come from the `commitTypes` list in `hierarchy.json`. Without that file, the types are `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`, `hotfix` and `release`. The list has no `saga` and no `epic` type.
+
+An edit to the PR title starts the check again. An edit to the PR body only starts no runner.
 
 ## Legacy issue branch handler
 
@@ -204,4 +217,6 @@ To turn on GitHub Pages:
 | `flows_test.sh` | A feature PR, a bug PR and a tag release on scratch repos, and the helper time |
 | `lint_test.sh` | `actionlint` on the workflows and templates, and `shellcheck` on the scripts |
 
-The tests need `bash`, `git`, `node`, `jq`, `actionlint` and `shellcheck`.
+The tests need `bash`, `git`, `node`, `jq`, `actionlint` and `shellcheck`. The `git-cliff` checks run only when `git-cliff` is on PATH. The runner image has no `git-cliff`, so CI skips them.
+
+A repo made from the template has no library after `init`. There, `test/ci/run.sh` skips the library tests and runs `branch_name_test.sh` only.

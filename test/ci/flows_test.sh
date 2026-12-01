@@ -122,4 +122,31 @@ assert_eq "release step: v0.1.0 passes and is not a prerelease" \
 assert_fails "release step: a tag off main fails" tag_step "$clone" v9.9.9
 assert_fails "release step: a non-semver tag fails" tag_step "$clone" v1.2
 
+# git-cliff reads the real cliff.toml. The runner image has no git-cliff, so
+# these checks run only where git-cliff is on PATH.
+if command -v git-cliff >/dev/null 2>&1; then
+	cliff=$(mktemp_dir)
+	new_repo "$cliff"
+	cw="$cliff/work"
+	cp "$REPO_ROOT/cliff.toml" "$cw/cliff.toml"
+	(cd "$cw" && git add cliff.toml && git commit --quiet -m "chore: add cliff" &&
+		git tag -a v26.0.1.4 -m "old calendar tag" && git push --quiet origin main)
+	assert_eq "git-cliff: the first version skips the calendar tag" "v0.1.0" \
+		"$(cd "$cw" && git-cliff --offline --bumped-version 2>/dev/null)"
+	assert_ok "git-cliff: --auto tags v0.1.0" bash -c "cd '$cw' && bash '$TAGGER' --auto --push"
+	(cd "$cw" && echo a >>README.md && git commit --quiet -am "feat(release): add the notes" &&
+		echo b >>README.md && git commit --quiet -am "fix: tidy the tag check" && git push --quiet origin main)
+	assert_eq "git-cliff: a feat after v0.1.0 bumps to v0.2.0" "v0.2.0" \
+		"$(cd "$cw" && git-cliff --offline --bumped-version 2>/dev/null)"
+	(cd "$cw" && bash "$TAGGER" v0.2.0 >/dev/null)
+	notes=$(cd "$cw" && git-cliff --offline --latest --strip header 2>/dev/null)
+	case "$notes" in
+	*"### Features"*"**release**: Add the notes"*"### Bug Fixes"*"Tidy the tag check"*)
+		pass "git-cliff: the notes group the feat and the fix" ;;
+	*) fail "git-cliff: the notes group the feat and the fix" "$notes" ;;
+	esac
+else
+	echo "       git-cliff is not on PATH. The git-cliff checks skip."
+fi
+
 finish "flows_test"
