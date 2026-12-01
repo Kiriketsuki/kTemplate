@@ -6,7 +6,7 @@ kTemplate uses trunk-based development. Every PR merges into `main` with a squas
 
 CI comes in modules. Each module is one thin caller in `.github/workflows/`. The caller calls a reusable workflow (`workflow_call`) in kTemplate. A module that is off has no file, so it starts no run and spends no runner minutes.
 
-> **Status:** This guide describes the interim tools. The [modular toggles spec](../docs/specs/todo/modular-toggles-spec.md) sets the end state. In it, the `ktemplate` CLI renders the callers from `ktemplate.json`, and `ktemplate branch` makes branches. The harness work then replaces `scripts/ci-modules.sh` and `scripts/issue-branch.sh`, and it can rename the caller files. Where this guide and the spec differ, the spec wins.
+> **Status:** `.github/ci-templates/` is the one source of every caller. The `ktemplate` CLI renders the callers from `ktemplate.json`. `scripts/ci-modules.sh` stays for a repo with no manifest, and it writes the same bytes. `ktemplate branch` makes branches, and `scripts/issue-branch.sh` is gone. Where this guide and the [modular toggles spec](../docs/specs/todo/modular-toggles-spec.md) differ, the spec wins.
 
 ## Modules
 
