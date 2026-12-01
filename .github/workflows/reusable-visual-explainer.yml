@@ -1,25 +1,34 @@
-name: Deploy Visual Explainer to GitHub Pages
+name: Visual Explainer Deploy (reusable)
+
+# Builds a gallery index for docs/visual-explainer/ and mirrors docs/ to the
+# root of the visual-explainer branch, which GitHub Pages serves. It is an
+# opt-in module. The caller runs it on a push to main that touches
+# docs/visual-explainer/**, so other pushes spend no runner minutes.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/visual-explainer/**'
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      branch:
+        description: The branch that GitHub Pages serves.
+        type: string
+        default: visual-explainer
+
+permissions:
+  contents: write
 
 concurrency:
   group: visual-explainer-deploy
   cancel-in-progress: false
 
-permissions:
-  contents: write
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Build gallery index
         run: |
@@ -116,33 +125,34 @@ jobs:
           print(f"Generated docs/index.html listing {len(html_files)} files across {len(groups)} groups")
           EOF
 
-      - name: Push to visual-explainer branch
+      - name: Push to the Pages branch
+        env:
+          PAGES_BRANCH: ${{ inputs.branch }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
+          deploy_dir="$RUNNER_TEMP/ve-deploy"
 
-          # Fetch to detect if visual-explainer branch already exists
-          git fetch origin visual-explainer 2>/dev/null || true
-
-          # Set up worktree on the visual-explainer branch (create orphan if first deploy)
-          if git ls-remote --exit-code origin visual-explainer > /dev/null 2>&1; then
-            git worktree add /tmp/ve-deploy visual-explainer
+          # The first deploy makes the branch as an orphan.
+          if git ls-remote --exit-code origin "$PAGES_BRANCH" > /dev/null 2>&1; then
+            git fetch origin "$PAGES_BRANCH"
+            git worktree add "$deploy_dir" "$PAGES_BRANCH"
           else
-            git worktree add --orphan -b visual-explainer /tmp/ve-deploy
+            git worktree add --orphan -b "$PAGES_BRANCH" "$deploy_dir"
           fi
 
-          # Mirror docs/ contents to the branch root (delete removed files)
-          rm -rf /tmp/ve-deploy/*
-          cp -a docs/. /tmp/ve-deploy/
+          # Mirror docs/ to the branch root. Removed files go too.
+          find "$deploy_dir" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a docs/. "$deploy_dir/"
 
-          cd /tmp/ve-deploy
+          cd "$deploy_dir"
           git add --all
           if git diff --staged --quiet; then
             echo "No changes to deploy."
           else
             git commit -m "deploy: visual explainer gallery [skip ci]"
-            git push origin visual-explainer
+            git push origin "$PAGES_BRANCH"
           fi
 
-          cd -
-          git worktree remove /tmp/ve-deploy
+          cd - > /dev/null
+          git worktree remove "$deploy_dir"

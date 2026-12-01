@@ -20,7 +20,7 @@ body:
               `feature/149-new-trip-flow`) when this work is a sub-task of an
               existing in-flight branch and the auto-handler should slot it under
               that branch instead of `main`.
-              Parsed by `.github/workflows/issue-branch-handler.yml`.
+              The opt-in `issue-branch-handler` module reads this field. See `.github/CI-CD-Guide.md`.
           placeholder: main
           value: main
       validations:

@@ -1,17 +1,17 @@
 ## PR Naming Convention
 
-Use a conventional-commit prefix matching the issue type (this is what
-`issue-branch-handler.yml` emits automatically on auto-created PRs):
+Use a Conventional Commits title: `<type>[(scope)]: <Description>`. The `ci`
+check rejects any other form. It has no `epic` or `saga` type.
 
 | Issue type | PR Title Format |
 |------------|-----------------|
-| Epic | `epic: Name of Epic` |
+| Epic | `feat: Name of Epic` |
 | Feature | `feat: Name of Feature` |
 | Task | `chore: Name of Task` |
 | Bug | `fix: Name of Bug` |
 | Hotfix | `hotfix: Name of Hotfix` |
 
-> All PRs are **squash merged**. Keep individual commits on your branch descriptive — they'll be squashed into one on main.
+> Every PR merges with a squash merge. Give each commit on your branch a clear message, because the squash puts them into one commit on main.
 
 ---
 

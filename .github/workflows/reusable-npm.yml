@@ -1,0 +1,93 @@
+name: npm Publish (reusable)
+
+# Publishes the package to GitHub Packages for a semver release tag. It is an
+# opt-in module: a repo with no package.json does not install the caller, so
+# it has no workflow file and spends no runner minutes.
+#
+# The tag sets the package version at publish time. The repo does not commit
+# the version, so no version file can drift from the tag.
+
+on:
+    workflow_call:
+        inputs:
+            tag:
+                description: The release tag. Empty means github.ref_name.
+                type: string
+                default: ""
+            node-version:
+                description: The Node.js version.
+                type: string
+                default: "22"
+            registry-url:
+                description: The npm registry.
+                type: string
+                default: https://npm.pkg.github.com
+
+permissions:
+    contents: read
+    packages: write
+
+jobs:
+    publish-npm:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        permissions:
+            contents: read
+            packages: write
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v6
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: ${{ inputs.node-version }}
+                  registry-url: ${{ inputs.registry-url }}
+
+            - name: Set the version from the tag
+              id: version
+              env:
+                  TAG_INPUT: ${{ inputs.tag }}
+              run: |
+                  tag="${TAG_INPUT:-$GITHUB_REF_NAME}"
+                  re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+                  if ! printf '%s' "$tag" | grep -Eq "$re"; then
+                    echo "::error::The tag '$tag' is not semver vMAJOR.MINOR.PATCH[-pre]."
+                    exit 1
+                  fi
+                  version="${tag#v}"
+                  npm pkg set "version=$version"
+                  dist_tag=latest
+                  case "$version" in *-*) dist_tag=next ;; esac
+                  {
+                    echo "version=$version"
+                    echo "dist_tag=$dist_tag"
+                    echo "name=$(node -p "require('./package.json').name")"
+                  } >> "$GITHUB_OUTPUT"
+
+            - name: Check if the version is already published
+              id: check
+              env:
+                  NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  PKG: ${{ steps.version.outputs.name }}
+                  VERSION: ${{ steps.version.outputs.version }}
+              run: |
+                  if npm view "${PKG}@${VERSION}" version >/dev/null 2>&1; then
+                    echo "published=true" >> "$GITHUB_OUTPUT"
+                    echo "${PKG}@${VERSION} is already published. The job skips the publish."
+                  else
+                    echo "published=false" >> "$GITHUB_OUTPUT"
+                  fi
+
+            - name: Install and build
+              if: steps.check.outputs.published == 'false'
+              run: |
+                  if [ -f package-lock.json ]; then npm ci; else npm install; fi
+                  npm run build --if-present
+
+            - name: Publish to the registry
+              if: steps.check.outputs.published == 'false'
+              env:
+                  NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  DIST_TAG: ${{ steps.version.outputs.dist_tag }}
+              run: npm publish --tag "$DIST_TAG"

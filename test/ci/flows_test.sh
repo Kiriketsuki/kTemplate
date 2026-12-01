@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Runs the three flows on local scratch repos with a bare origin:
+#   1. feature PR: the helper makes feature/<n>-*, the PR title check passes,
+#   2. bug PR: the helper makes bug/<n>-* from main, the title check passes,
+#   3. tag release: release-tag.sh pushes vX.Y.Z, and the "Check the tag" step
+#      of the release workflow accepts it.
+# The workflow steps run from their real run blocks, read out of the YAML.
+# The test also times the helper, because the target is under 2 seconds.
+
+# shellcheck source=test/ci/lib.sh
+. "$(dirname "$0")/lib.sh"
+
+echo "flows"
+
+HELPER="$REPO_ROOT/scripts/issue-branch.sh"
+TAGGER="$REPO_ROOT/scripts/release-tag.sh"
+CHECKS_YML="$REPO_ROOT/.github/workflows/reusable-checks.yml"
+RELEASE_YML="$REPO_ROOT/.github/workflows/reusable-release.yml"
+
+TITLE_STEP=$(mktemp_dir)/title.sh
+extract_run "$CHECKS_YML" "Check the PR title" >"$TITLE_STEP"
+TAG_STEP=$(mktemp_dir)/tag.sh
+extract_run "$RELEASE_YML" "Check the tag" >"$TAG_STEP"
+
+title_check() {
+	(cd "$1" && PR_TITLE="$2" TYPES_INPUT="" bash -e "$TITLE_STEP")
+}
+
+# now_ms prints the clock in milliseconds. date +%s%N is GNU only, so the
+# function falls back to whole seconds.
+now_ms() {
+	local ns
+	ns=$(date +%s%N 2>/dev/null)
+	case "$ns" in
+	*N | '') echo $(($(date +%s) * 1000)) ;;
+	*) echo $((ns / 1000000)) ;;
+	esac
+}
+
+scratch=$(mktemp_dir)
+new_repo "$scratch"
+work="$scratch/work"
+
+# Flow 1: feature PR.
+start=$(now_ms)
+name=$(cd "$work" && bash "$HELPER" 41 --type feature --title "Add the release module")
+elapsed=$(($(now_ms) - start))
+assert_eq "feature: the helper names the branch" "feature/41-add-the-release-module" "$name"
+assert_eq "feature: HEAD is on the branch" "$name" "$(git -C "$work" symbolic-ref --short HEAD)"
+assert_eq "feature: the branch starts at origin/main" "$(git -C "$work" rev-parse origin/main)" "$(git -C "$work" rev-parse HEAD)"
+assert_eq "feature: the branch tracks nothing" "" "$(git -C "$work" config "branch.$name.merge" || true)"
+if [ "$elapsed" -lt 2000 ]; then
+	pass "feature: the offline helper takes ${elapsed} ms (< 2000)"
+else
+	fail "feature: the offline helper takes ${elapsed} ms (< 2000)"
+fi
+echo "       timing: offline helper ${elapsed} ms"
+assert_ok "feature: 'feat: Add the release module' passes the title check" title_check "$work" "feat: Add the release module"
+assert_ok "feature: a scoped title passes" title_check "$work" "feat(release): Add the release module"
+assert_fails "feature: 'feature: x' fails the title check" title_check "$work" "feature: Add the release module"
+assert_fails "feature: 'epic: x' fails, because the spec drops the epic type" title_check "$work" "epic: Big thing"
+assert_fails "feature: a title with no description fails" title_check "$work" "feat: "
+
+(cd "$work" && bash "$HELPER" 41 --type feature --title "Add the release module" >/dev/null 2>&1)
+assert_eq "feature: a second run reuses the branch" "$name" "$(git -C "$work" symbolic-ref --short HEAD)"
+
+git -C "$work" switch --quiet main
+wt="$scratch/wt-42"
+name=$(cd "$work" && bash "$HELPER" 42 --type task --title "Parallel task" --worktree "$wt")
+assert_eq "task: the helper makes a worktree" "$name" "$(git -C "$wt" symbolic-ref --short HEAD)"
+
+# Flow 2: bug PR, with labels read from a hierarchy.json skin map.
+git -C "$work" switch --quiet main
+cat >"$work/hierarchy.json" <<'EOF'
+{"levels": {"feature": {"label": "story"}}, "kinds": {"bug": {"label": "bug"}}, "commitTypes": ["feat", "fix", "docs"]}
+EOF
+name=$(cd "$work" && bash "$HELPER" 43 --type bug --title "Fix the tag check")
+assert_eq "bug: the helper names the branch" "bug/43-fix-the-tag-check" "$name"
+assert_eq "bug: the branch starts at origin/main" "$(git -C "$work" rev-parse origin/main)" "$(git -C "$work" rev-parse HEAD)"
+assert_ok "bug: 'fix: Fix the tag check' passes" title_check "$work" "fix: Fix the tag check"
+assert_fails "bug: hierarchy.json commitTypes drop chore" title_check "$work" "chore: Tidy"
+if command -v node >/dev/null 2>&1; then
+	# shellcheck source=scripts/issue-branch.sh disable=SC1091
+	got=$(cd "$work" && source <(sed '$d' "$HELPER") && type_from_labels $'story\nhelp wanted')
+	assert_eq "skin: the label story maps to feature" "feature" "$got"
+fi
+rm -f "$work/hierarchy.json"
+git -C "$work" switch --quiet main
+
+# Flow 3: tag release.
+assert_fails "release: a non-semver tag fails" bash -c "cd '$work' && bash '$TAGGER' v1.2"
+assert_fails "release: a calendar tag fails" bash -c "cd '$work' && bash '$TAGGER' v26.0.1.4"
+git -C "$work" switch --quiet "bug/43-fix-the-tag-check"
+assert_fails "release: a tag off main fails" bash -c "cd '$work' && bash '$TAGGER' v0.1.0"
+git -C "$work" switch --quiet main
+echo dirty >"$work/dirty.txt"
+assert_fails "release: a dirty tree fails" bash -c "cd '$work' && bash '$TAGGER' v0.1.0"
+rm -f "$work/dirty.txt"
+assert_ok "release: v0.1.0 is made and pushed" bash -c "cd '$work' && bash '$TAGGER' v0.1.0 --push"
+assert_ok "release: origin holds v0.1.0" git -C "$scratch/origin.git" rev-parse --verify --quiet refs/tags/v0.1.0
+assert_fails "release: a second v0.1.0 fails" bash -c "cd '$work' && bash '$TAGGER' v0.1.0"
+assert_fails "release: a lower tag fails" bash -c "cd '$work' && bash '$TAGGER' v0.0.9"
+(cd "$work" && echo next >>README.md && git commit --quiet -am "feat: next" && git push --quiet origin main)
+assert_ok "release: a prerelease of the next version passes" bash -c "cd '$work' && bash '$TAGGER' v0.2.0-rc.1"
+assert_ok "release: the release beats its prerelease" bash -c "cd '$work' && bash '$TAGGER' v0.2.0"
+
+# The workflow step on the tag that the script pushed.
+tag_step() {
+	local out
+	out=$(mktemp_dir)/out
+	(cd "$1" && GITHUB_REF_NAME="$2" TAG_INPUT="" MAIN_BRANCH=main GITHUB_OUTPUT="$out" bash -e "$TAG_STEP") >/dev/null 2>&1 || return 1
+	cat "$out"
+}
+clone="$scratch/clone"
+git clone --quiet "$scratch/origin.git" "$clone"
+out=$(tag_step "$clone" v0.1.0) || out="step failed"
+assert_eq "release step: v0.1.0 passes and is not a prerelease" \
+	"tag=v0.1.0|major=v0|prerelease=false" "$(printf '%s' "$out" | tr '\n' '|' | sed 's/|$//')"
+(cd "$clone" && git config user.name t && git config user.email t@example.invalid &&
+	git switch --quiet -c side && git commit --quiet --allow-empty -m "feat: side" &&
+	git tag -a v9.9.9 -m side && git switch --quiet main)
+assert_fails "release step: a tag off main fails" tag_step "$clone" v9.9.9
+assert_fails "release step: a non-semver tag fails" tag_step "$clone" v1.2
+
+# git-cliff reads the real cliff.toml. The runner image has no git-cliff, so
+# these checks run only where git-cliff is on PATH.
+if command -v git-cliff >/dev/null 2>&1; then
+	cliff=$(mktemp_dir)
+	new_repo "$cliff"
+	cw="$cliff/work"
+	cp "$REPO_ROOT/cliff.toml" "$cw/cliff.toml"
+	(cd "$cw" && git add cliff.toml && git commit --quiet -m "chore: add cliff" &&
+		git tag -a v26.0.1.4 -m "old calendar tag" && git push --quiet origin main)
+	assert_eq "git-cliff: the first version skips the calendar tag" "v0.1.0" \
+		"$(cd "$cw" && git-cliff --offline --bumped-version 2>/dev/null)"
+	assert_ok "git-cliff: --auto tags v0.1.0" bash -c "cd '$cw' && bash '$TAGGER' --auto --push"
+	(cd "$cw" && echo a >>README.md && git commit --quiet -am "feat(release): add the notes" &&
+		echo b >>README.md && git commit --quiet -am "fix: tidy the tag check" && git push --quiet origin main)
+	assert_eq "git-cliff: a feat after v0.1.0 bumps to v0.2.0" "v0.2.0" \
+		"$(cd "$cw" && git-cliff --offline --bumped-version 2>/dev/null)"
+	(cd "$cw" && bash "$TAGGER" v0.2.0 >/dev/null)
+	notes=$(cd "$cw" && git-cliff --offline --latest --strip header 2>/dev/null)
+	case "$notes" in
+	*"### Features"*"**release**: Add the notes"*"### Bug Fixes"*"Tidy the tag check"*)
+		pass "git-cliff: the notes group the feat and the fix" ;;
+	*) fail "git-cliff: the notes group the feat and the fix" "$notes" ;;
+	esac
+else
+	echo "       git-cliff is not on PATH. The git-cliff checks skip."
+fi
+
+finish "flows_test"
