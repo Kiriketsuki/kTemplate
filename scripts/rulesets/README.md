@@ -5,7 +5,7 @@ These files are the ruleset payloads for `Kiriketsuki/kTemplate`. No script appl
 | File | Target | Rules |
 |:-----|:-------|:------|
 | `main.json` | the default branch | The `checks / checks` status must pass. The branch need not be up to date. Deletion and force-push are blocked |
-| `tags.json` | `refs/tags/v*` | Deletion and update are blocked |
+| `tags.json` | `refs/tags/v*.*.*` | Deletion and update are blocked. The major tag `vX` stays out, so the release workflow can move it |
 
 In both rulesets, actor id 5 is the repository admin role. That role can bypass the rules, so a history rewrite stays possible.
 
