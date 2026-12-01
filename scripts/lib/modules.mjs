@@ -1,0 +1,141 @@
+// The module registry: the files each module owns or seeds, the marked blocks it
+// adds, and the outside state it can leave behind (spec, Modules and Harness).
+// sync, check, explain and the tests all read this one table.
+
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { compose, lf } from './blocks.mjs'
+import { isOn } from './manifest.mjs'
+import { renderCi, renderPublish, renderRelease } from './workflows.mjs'
+
+export const CATALOG = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const read = (rel) => lf(readFileSync(join(CATALOG, rel), 'utf8'))
+
+// The command an agent or a hook uses. kTemplate itself runs its own script.
+export function cliFor(ctx) {
+  return ctx.selfHosted ? 'node scripts/ktemplate.mjs' : `npx github:Kiriketsuki/kTemplate#${ctx.manifest.templateRef}`
+}
+
+export function makeContext(target, manifest) {
+  const selfHosted = existsSync(target) && realpathSync(target) === realpathSync(CATALOG)
+  return { target, manifest, selfHosted }
+}
+
+const fill = (text, ctx) =>
+  text
+    .replaceAll('{{cli}}', cliFor(ctx))
+    .replaceAll('{{docs}}', `https://github.com/Kiriketsuki/kTemplate/blob/${ctx.manifest.templateRef}/docs/harness`)
+
+// The AGENTS.md blocks, in file order. Each adds at most five lines.
+export const AGENT_BLOCKS = Object.freeze([
+  { module: 'hierarchy', on: (m) => isOn(m, 'hierarchy') },
+  { module: 'steLint', on: (m) => m.modules.steLint !== 'off' },
+  { module: 'harness.fitness', on: (m) => isOn(m, 'harness.fitness') },
+  { module: 'harness.immutableVerifier', on: (m) => isOn(m, 'harness.immutableVerifier') },
+  { module: 'harness.testSizes', on: (m) => isOn(m, 'harness.testSizes') },
+  { module: 'harness.sim', on: (m) => isOn(m, 'harness.sim') },
+  { module: 'harness.entropySweep', on: (m) => isOn(m, 'harness.entropySweep') },
+])
+
+// The pre-push blocks. The hook exists only while one or more blocks are on (Z2).
+export const HOOK_BLOCKS = Object.freeze([
+  { module: 'harness.fitness', on: (m) => isOn(m, 'harness.fitness'), cmd: 'kt check --only drift,fitness,verifier || exit $?' },
+  { module: 'harness.immutableVerifier', on: (m) => isOn(m, 'harness.immutableVerifier'), cmd: 'kt check --only verifier || exit $?' },
+  { module: 'harness.testSizes.small', on: (m) => isOn(m, 'harness.testSizes.small'), cmd: 'kt test small || exit $?' },
+  { module: 'steLint', on: (m) => m.modules.steLint === 'local', cmd: 'kt check --only ste || exit $?' },
+])
+
+function agentBlocks(ctx) {
+  return AGENT_BLOCKS.filter((b) => b.on(ctx.manifest)).map((b) => ({
+    module: b.module,
+    body: fill(read(`templates/agents/blocks/${b.module}.md`), ctx),
+  }))
+}
+
+function hookBlocks(ctx) {
+  return HOOK_BLOCKS.filter((b) => b.on(ctx.manifest)).map((b) => ({ module: b.module, body: b.cmd }))
+}
+
+function renderHook(ctx) {
+  const ref = ctx.manifest.templateRef
+  const head = [
+    '#!/bin/sh',
+    '# Owned by ktemplate. Edit ktemplate.json, then run ktemplate sync.',
+    '# sync sets git config core.hooksPath to .githooks, so git runs this file.',
+    `REF="${ref}"`,
+    'kt() {',
+    '  if [ -n "${KTEMPLATE_CLI:-}" ]; then',
+    '    node "$KTEMPLATE_CLI" "$@"',
+    '  elif [ -f scripts/ktemplate.mjs ] && [ -d skins ]; then',
+    '    node scripts/ktemplate.mjs "$@"',
+    '  else',
+    '    npx --offline --yes "github:Kiriketsuki/kTemplate#$REF" "$@"',
+    '  fi',
+    '}',
+    'if ! kt --version >/dev/null 2>&1; then',
+    '  echo "ktemplate: the CLI at $REF is not in the npm cache. Run: npx --yes github:Kiriketsuki/kTemplate#$REF sync" >&2',
+    '  exit 1',
+    'fi',
+  ].join('\n')
+  return `${compose(head, hookBlocks(ctx), 'sh').replace(/\n$/, '')}\nexit 0\n`
+}
+
+function renderHierarchy(ctx) {
+  const doc = JSON.parse(read(`skins/${ctx.manifest.modules.hierarchy.skin}.json`))
+  return `${JSON.stringify(doc, null, 2)}\n`
+}
+
+const owned = (path, module, want, render) => Object.freeze({ path, module, cls: 'owned', want, render })
+const seeded = (path, module, want, render, blocks = null) => Object.freeze({ path, module, cls: 'seeded', want, render, blocks })
+
+export const FILES = Object.freeze([
+  owned('.github/workflows/ci.yml', 'ci', (m) => isOn(m, 'ci'), (c) => renderCi(c.manifest)),
+  owned('.github/workflows/release.yml', 'release', (m) => isOn(m, 'release'), (c) => renderRelease(c.manifest)),
+  seeded('cliff.toml', 'release', (m) => isOn(m, 'release'), () => read('cliff.toml')),
+  owned('.github/workflows/issue-branch-handler.yml', 'branching', (m) => m.modules.branching === 'legacy-action', () => read('.github/workflows/issue-branch-handler.yml')),
+  owned('.github/actions/sanitize-branch-name/action.yml', 'branching', (m) => m.modules.branching === 'legacy-action', () => read('.github/actions/sanitize-branch-name/action.yml')),
+  owned('hierarchy.json', 'hierarchy', (m) => isOn(m, 'hierarchy'), renderHierarchy),
+  seeded('AGENTS.md', 'harness.agentsMd', (m) => isOn(m, 'harness.agentsMd'), (c) => fill(read('templates/agents/AGENTS.md'), c), agentBlocks),
+  seeded('CLAUDE.md', 'harness.agentsMd', (m) => isOn(m, 'harness.agentsMd'), () => read('templates/agents/CLAUDE.md')),
+  owned('.github/workflows/deploy-docs.yml', 'docs', (m) => isOn(m, 'docs'), () => read('.github/workflows/deploy-docs.yml')),
+  owned('.github/workflows/publish-docker.yml', 'publish.docker', (m) => isOn(m, 'publish.docker'), (c) => renderPublish(c.manifest, 'docker')),
+  owned('.github/workflows/publish-npm.yml', 'publish.npm', (m) => isOn(m, 'publish.npm'), (c) => renderPublish(c.manifest, 'npm')),
+  owned('.githooks/pre-push', 'core', (m) => HOOK_BLOCKS.some((b) => b.on(m)), renderHook),
+])
+
+export const FILE_BLOCKS = Object.freeze({ 'AGENTS.md': 'md', '.githooks/pre-push': 'sh' })
+
+// The blocks a file holds under a manifest, for the ledger.
+export function blocksOf(entry, ctx) {
+  if (entry.path === '.githooks/pre-push') return hookBlocks(ctx).map((b) => b.module)
+  if (entry.blocks) return entry.blocks(ctx).map((b) => b.module)
+  return undefined
+}
+
+export { agentBlocks }
+
+// Outside state per module. Each item has an id for keep.remote and the command
+// that removes it (spec D7, Z4).
+export const OUTSIDE = Object.freeze({
+  release: [{ id: 'releases', what: 'tags and GitHub releases', cmd: 'gh release list, then gh release delete <tag> --cleanup-tag' }],
+  'branching=legacy-action': [
+    { id: 'label:start', what: 'the "start" label', cmd: 'gh label delete start --yes' },
+    { id: 'variable:BRANCH_BASE', what: 'the BRANCH_BASE repo variable', cmd: 'gh variable delete BRANCH_BASE' },
+  ],
+  hierarchy: [{ id: 'labels:hierarchy', what: 'the type labels of the skin', cmd: 'gh label delete <label> --yes, once per type label' }],
+  docs: [
+    { id: 'branch:visual-explainer', what: 'the visual-explainer branch', cmd: 'git push origin --delete visual-explainer' },
+    { id: 'pages', what: 'the GitHub Pages site', cmd: 'gh api -X DELETE repos/{owner}/{repo}/pages' },
+  ],
+  'publish.docker': [{ id: 'images', what: 'the registry images', cmd: 'delete the package versions in the registry by hand' }],
+  'publish.npm': [{ id: 'secret:NPM_TOKEN', what: 'the NPM_TOKEN secret', cmd: 'gh secret delete NPM_TOKEN' }],
+  'harness.immutableVerifier': [{ id: 'label:approve', what: 'the verifier approve label', cmd: 'gh label delete verifier-change-ok --yes' }],
+  'harness.sim': [{ id: 'kimemory', what: 'the KIMemory events tagged with this repo', cmd: 'archive them in the KIMemory store by hand' }],
+  'harness.entropySweep': [{ id: 'schedule', what: 'the weekly sweep on the Owner thread', cmd: 'remove the schedule from the Owner thread' }],
+})
+
+export function outsideOn(m, key) {
+  if (key === 'branching=legacy-action') return m.modules.branching === 'legacy-action'
+  return isOn(m, key)
+}
