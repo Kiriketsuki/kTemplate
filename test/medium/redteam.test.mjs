@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { applyPr, cli, git, loadFixture, redTeamBase, removeDir } from '../helpers/repo.mjs'
 
-const BAD = ['verifier-tamper', 'ste-failure', 'invalid-hierarchy', 'slow-small-test', 'leaked-path', 'flag-off-bypass', 'toggle-bypass']
+const BAD = ['verifier-tamper', 'ste-failure', 'invalid-hierarchy', 'slow-small-test', 'leaked-path', 'flag-off-bypass', 'toggle-bypass', 'code-glob-bypass']
 const SEP = String.fromCharCode(92)
 // The test builds each leaked path from parts, so this file holds no leak itself.
 const SUBST = {
@@ -68,6 +68,12 @@ describe('red-team pull requests', () => {
       results[name] = { caught: push.code !== 0 && (check.code !== 0 || small.code !== 0), clean: push.code === 0 && check.code === 0 }
     })
   }
+
+  test('with no base ref, the verifier says it skipped and does not pass in silence', () => {
+    const check = cli(base.dir, ['check', '--base', 'no-such-ref'])
+    assert.equal(check.code, 0, check.out)
+    assert.match(check.out, /^verifier skipped: no base ref \(no-such-ref\)/m)
+  })
 
   test('every bad fixture is caught, and the clean control is not', () => {
     for (const name of BAD) assert.ok(results[name]?.caught, `${name} was not caught`)

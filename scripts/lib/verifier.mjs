@@ -6,7 +6,8 @@
 //   1. The manifest and the ledger count as verifier files, so one diff cannot
 //      switch the check off and change code.
 //   2. Local escape: a "Verifier-Change: <reason>" commit trailer passes the
-//      local check. In CI, only the approve label that a person adds passes.
+//      local check. No CI job checks the approve label yet, because
+//      reusable-verifier.yml is not built. Until it is, CI does not run this check.
 
 import { matchesAny } from './glob.mjs'
 

@@ -191,6 +191,18 @@ export function historyHits(target, { terms, allow }) {
   return hits
 }
 
+// The union rule: one diff cannot narrow the globs that judge it. With a base
+// manifest, the check uses the union of the base and head "code" and "verifier"
+// globs, so a diff that empties "code" still counts its own code paths.
+function verifierSettings(head, base) {
+  const own = head.modules.harness.immutableVerifier
+  if (base === null) return own
+  const prior = base.modules.harness.immutableVerifier
+  const primary = isOn(head, 'harness.immutableVerifier') ? own : prior
+  const merge = (key) => [...new Set([...(prior[key] ?? []), ...(own[key] ?? [])])]
+  return { ...primary, code: merge('code'), verifier: merge('verifier') }
+}
+
 // The diff for the verifier and STE groups, with the base manifest for the union rule.
 function diffContext(target, base) {
   const resolved = existsSync(join(target, '.git')) ? resolveBase(target, base) : null
@@ -250,9 +262,12 @@ export function runCheck(target, options = {}) {
   if (wantsVerifier || wantsSte) {
     const diff = diffContext(target, options.base)
     const union = diff.baseManifest !== null && isOn(diff.baseManifest, 'harness.immutableVerifier')
+    // With no base ref, the check has no diff. It says so, so a skip is never silent.
+    const skipped = `skipped: no base ref (${options.base ?? 'origin/main or main'}). Fetch it or pass --base <ref>.`
+    if (wantsVerifier && diff.change === null && isOn(manifest, 'harness.immutableVerifier')) lines.push(`verifier ${skipped}`)
+    if (wantsSte && diff.change === null) lines.push(`ste ${skipped}`)
     if (wantsVerifier && (isOn(manifest, 'harness.immutableVerifier') || union) && diff.change !== null) {
-      const settings = union && !isOn(manifest, 'harness.immutableVerifier') ? diff.baseManifest.modules.harness.immutableVerifier : manifest.modules.harness.immutableVerifier
-      const r = evaluateVerifier(diff.change, settings)
+      const r = evaluateVerifier(diff.change, verifierSettings(manifest, diff.baseManifest))
       if (r.status === 'fail') fails.push(...r.messages.map((m) => `verifier ${m}`))
       else lines.push(...r.messages.map((m) => `verifier ${m}`))
     }
