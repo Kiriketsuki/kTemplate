@@ -1,11 +1,15 @@
 name: npm Publish (reusable)
 
-# Publishes the package to GitHub Packages for a semver release tag. It is an
+# Publishes the package to GitHub Packages for a release tag. It is an
 # opt-in module: a repo with no package.json does not install the caller, so
 # it has no workflow file and spends no runner minutes.
 #
 # The tag sets the package version at publish time. The repo does not commit
 # the version, so no version file can drift from the tag.
+#
+# npm takes semver only. A calver tag vYY.MAJOR.MINOR.PATCH[suffix] maps to
+# MAJOR.MINOR.PATCH-20YY[.suffix], the mapping of the old calver repos. A
+# calver release publishes to the latest dist-tag.
 
 on:
     workflow_call:
@@ -14,6 +18,10 @@ on:
                 description: The release tag. Empty means github.ref_name.
                 type: string
                 default: ""
+            scheme:
+                description: The version scheme. semver takes vX.Y.Z[-pre]. calver takes vYY.MAJOR.MINOR.PATCH[suffix].
+                type: string
+                default: semver
             node-version:
                 description: The Node.js version.
                 type: string
@@ -48,17 +56,30 @@ jobs:
               id: version
               env:
                   TAG_INPUT: ${{ inputs.tag }}
+                  SCHEME: ${{ inputs.scheme }}
               run: |
                   tag="${TAG_INPUT:-$GITHUB_REF_NAME}"
-                  re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
-                  if ! printf '%s' "$tag" | grep -Eq "$re"; then
-                    echo "::error::The tag '$tag' is not semver vMAJOR.MINOR.PATCH[-pre]."
-                    exit 1
-                  fi
-                  version="${tag#v}"
-                  npm pkg set "version=$version"
                   dist_tag=latest
-                  case "$version" in *-*) dist_tag=next ;; esac
+                  if [ "$SCHEME" = calver ]; then
+                    re='^v([0-9]{2})\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)([a-z]*)$'
+                    if [[ ! "$tag" =~ $re ]]; then
+                      echo "::error::The tag '$tag' is not calver vYY.MAJOR.MINOR.PATCH[suffix]."
+                      exit 1
+                    fi
+                    version="${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.${BASH_REMATCH[4]}-20${BASH_REMATCH[1]}"
+                    if [ -n "${BASH_REMATCH[5]}" ]; then
+                      version="${version}.${BASH_REMATCH[5]}"
+                    fi
+                  else
+                    re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+                    if ! printf '%s' "$tag" | grep -Eq "$re"; then
+                      echo "::error::The tag '$tag' is not semver vMAJOR.MINOR.PATCH[-pre]."
+                      exit 1
+                    fi
+                    version="${tag#v}"
+                    case "$version" in *-*) dist_tag=next ;; esac
+                  fi
+                  npm pkg set "version=$version"
                   {
                     echo "version=$version"
                     echo "dist_tag=$dist_tag"

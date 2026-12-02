@@ -120,6 +120,19 @@ assert_eq "release step: v0.1.0 passes and is not a prerelease" \
 assert_fails "release step: a tag off main fails" tag_step "$clone" v9.9.9
 assert_fails "release step: a non-semver tag fails" tag_step "$clone" v1.2
 
+# The calver scheme of a retrofitted repo (issue #27).
+calver_step() {
+	local out
+	out=$(mktemp_dir)/out
+	(cd "$1" && GITHUB_REF_NAME="$2" TAG_INPUT="" MAIN_BRANCH=main SCHEME=calver GITHUB_OUTPUT="$out" bash -e "$TAG_STEP") >/dev/null 2>&1 || return 1
+	cat "$out"
+}
+(cd "$clone" && git tag -a v26.0.15.13 -m calver && git tag -a v26.0.15.13a -m hotfix)
+out=$(calver_step "$clone" v26.0.15.13a) || out="step failed"
+assert_eq "release step: a calver hotfix tag passes and is not a prerelease" 	"tag=v26.0.15.13a|major=v26|prerelease=false" "$(printf '%s' "$out" | tr '
+' '|' | sed 's/|$//')"
+assert_fails "release step: a semver tag fails the calver scheme" calver_step "$clone" v0.1.0
+
 # Branch name step (issue #24). The step and isValidRemoteRef must give the same
 # verdict on every fixture name. The step runs in enforce mode, so its exit code
 # is the verdict. The scratch dir has no hierarchy.json, like kTemplate itself.

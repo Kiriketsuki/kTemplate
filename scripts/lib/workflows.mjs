@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { lf } from './blocks.mjs'
+import { tagFilters } from './version.mjs'
 
 const UPSTREAM = 'Kiriketsuki/kTemplate'
 const PLACEHOLDER = '@KTEMPLATE_REF'
@@ -21,8 +22,27 @@ export function renderCaller(catalog, name, ctx) {
   const out = ctx.selfHosted
     ? text.replace(/Kiriketsuki\/kTemplate\/\.github\/workflows\/([A-Za-z0-9._-]*)@KTEMPLATE_REF/g, './.github/workflows/$1')
     : text.replaceAll(PLACEHOLDER, `@${ref}`)
+  if (SCHEME_CALLERS.has(name)) return withScheme(out, ctx.manifest.modules.release?.scheme ?? 'semver')
   if (name !== 'ci') return out
   return withCommand(out, ctx.manifest.modules.ci.run)
+}
+
+// The callers that run on a release tag. Their tag filters and the "scheme"
+// input follow release.scheme.
+const SCHEME_CALLERS = new Set(['release', 'docker', 'npm'])
+
+// The semver render stays equal to the ci-modules.sh render. Only the CLI
+// renders the calver form, because ci-modules.sh has no manifest to read.
+function withScheme(text, scheme) {
+  if (scheme === 'semver') return text
+  const from = tagFilters('semver')
+  const to = tagFilters(scheme)
+  let out = text
+  from.forEach((f, i) => {
+    out = out.replace(`- "${f}"\n`, `- "${to[i]}"\n`)
+  })
+  if (/\n {8}with:\n/.test(out)) return out.replace(/(\n {8}with:\n)/, `$1            scheme: ${scheme}\n`)
+  return out.replace(/(\n {8}uses: [^\n]*reusable-(?:release|docker|npm)\.yml[^\n]*\n)/, `$1        with:\n            scheme: ${scheme}\n`)
 }
 
 // ci.run becomes the "command" input of the checks job. An empty list keeps the
