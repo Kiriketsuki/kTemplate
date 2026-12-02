@@ -45,7 +45,7 @@ Non-Goals:
 | D9 | Branches: `feature` always gets a branch and is the PR unit. `epic`, `milestone` and `saga` may get an optional integration branch. `task` gets a branch only for a parallel worktree, and merges into its feature. | One writer per branch, one PR per unit, and fewer rebase chains. | user, round 5, research |
 | D10 | `checklist` is a line in a task body. It has no issue, no branch and no id. | Spec tools keep steps as checkboxes, and three working levels is the common default. | user, round 2, research |
 | D11 | Bug and hotfix are kinds of work, not levels. They branch from main. | They describe the work, not its size. | user, round 3 |
-| D12 | Personal repos drop the saga and epic commit and PR types. Conventional Commits stay. | Commit types describe the change, not the level. | user, round 3 |
+| D12 | Personal repos drop the saga and epic commit and PR types. Conventional Commits stay. Superseded on 2026-12-02 (issue #27): the global rules of the user allow `epic` and `saga`, so the skins list them again. `task` stays out. | Commit types describe the change, not the level. | user, round 3. Owner, 2026-12-02 |
 | D13 | Skins: `legacy` (Product, Initiative, Saga, Repository, Milestone, Epic, Feature, Task, Checklist item) and `industry` (Milestone, Epic, Story, Task for the work levels). | Legacy keeps today's words for the least change. Industry suits public users. | user, rounds 5 and 6 |
 | D14 | The user dropped the manga skin. | User choice, 2026-11-08. | user |
 | D15 | Each repo has a `hierarchy.json` skin file. | One file swaps the skin, and tools read it instead of hard-coded names. | user, round 3 |

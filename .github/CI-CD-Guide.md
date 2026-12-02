@@ -233,7 +233,7 @@ The legacy workflows get no fixes after 2027-03-01. This covers the calendar ver
 
 ## PR titles
 
-The `ci` module checks each PR title. The form is `<type>[(scope)]: <description>`. The types come from the `commitTypes` list in `hierarchy.json`. Without that file, the types are `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`, `hotfix` and `release`. The list has no `saga` and no `epic` type.
+The `ci` module checks each PR title. The form is `<type>[(scope)]: <description>`. The types come from the `commitTypes` list in `hierarchy.json`. Without that file, the types are `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`, `ci`, `hotfix`, `release`, `epic` and `saga`. The list has no `task` type.
 
 An edit to the PR title starts the check again. An edit to the PR body only starts no runner.
 

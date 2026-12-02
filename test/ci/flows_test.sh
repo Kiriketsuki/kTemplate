@@ -58,7 +58,9 @@ echo "       timing: offline branch command ${elapsed} ms"
 assert_ok "feature: 'feat: Add the release module' passes the title check" title_check "$work" "feat: Add the release module"
 assert_ok "feature: a scoped title passes" title_check "$work" "feat(release): Add the release module"
 assert_fails "feature: 'feature: x' fails the title check" title_check "$work" "feature: Add the release module"
-assert_fails "feature: 'epic: x' fails, because the spec drops the epic type" title_check "$work" "epic: Big thing"
+assert_ok "feature: 'epic: x' passes, because the owner allows epic and saga" title_check "$work" "epic: Big thing"
+assert_ok "feature: 'saga: x' passes" title_check "$work" "saga: Long arc"
+assert_fails "feature: 'task: x' fails the title check" title_check "$work" "task: Small thing"
 assert_fails "feature: a title with no description fails" title_check "$work" "feat: "
 
 (cd "$work" && node "$CLI" branch 41 --type feature --title "Add the release module" >/dev/null 2>&1)

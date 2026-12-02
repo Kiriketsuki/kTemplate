@@ -56,7 +56,7 @@ updated: 2026-11-08
 - **R8** (D9): WHEN the handler picks a base branch, THE handler SHALL try a valid `Branch off:` value first. Next it SHALL try the nearest ancestor issue with a branch, then main. WHEN a task gets no branch, THE handler SHALL comment the parent feature branch on the issue.
 - **R9** (D1): WHEN the handler maps a label to a level, THE handler SHALL read the map from `hierarchy.json`. IF the file is missing, THEN the handler SHALL use the built-in legacy map, so a repo that has not migrated keeps working.
 - **R10** (D8): WHEN a feature or task issue has no milestone and its parent epic has one, THE handler SHALL set the parent's milestone on the child. WHEN the children of one epic sit in two or more milestones, THE handler SHALL comment a warning on the epic.
-- **R12** (D12): THE skin SHALL list the allowed commit and PR types. The legacy and industry skins SHALL list the Conventional Commits types without `saga` and `epic`.
+- **R12** (D12): THE skin SHALL list the allowed commit and PR types. The legacy and industry skins SHALL list the Conventional Commits types plus `epic` and `saga`. The owner changed this on 2026-12-02 (issue #27), because the global rules of the user allow both types. `task` stays out.
 - **R13**: `.github/CI-CD-Guide.md` SHALL describe the canonical ids, both skins, the branch rules, the base order and the three script commands.
 - **R14**: WHEN a user runs `node scripts/hierarchy.mjs init --skin legacy` in a repo made from an older kTemplate, THE script SHALL add `hierarchy.json`, then run `labels` and `templates`, and print what it changed.
 
@@ -123,7 +123,7 @@ updated: 2026-11-08
       "hotfix": { "name": "Hotfix", "label": "hotfix", "branch": "always", "base": "main" }
     },
     "labels": { "epic": { "color": "3e4b9e" }, "feature": { "color": "a2eeef" }, "task": { "color": "0075ca" }, "bug": { "color": "d73a4a" }, "hotfix": { "color": "b60205" } },
-    "commitTypes": ["feat", "fix", "refactor", "docs", "test", "chore", "perf", "ci", "hotfix", "release"]
+    "commitTypes": ["feat", "fix", "refactor", "docs", "test", "chore", "perf", "ci", "hotfix", "release", "epic", "saga"]
   }
   ```
 - The industry skin differs only in names and labels: `feature` gets name `Story` and label `story`.

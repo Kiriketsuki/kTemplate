@@ -50,7 +50,7 @@
     "commitTypes": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^[a-z]+$", "not": { "enum": ["saga", "epic"] } }
+      "items": { "type": "string", "pattern": "^[a-z]+$" }
     }
   },
   "$defs": {
