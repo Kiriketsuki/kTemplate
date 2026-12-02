@@ -206,7 +206,7 @@ On 2026-12-02 the user decided to retrofit all 15 repos on the old CI now. The p
    actionlint
    ```
 
-   `release --dry-run` must name the old `VERSION` value as the baseline.
+   `release --dry-run` must name the old `VERSION` value as the baseline. Run `actionlint` with `shellcheck` on PATH, as the `checks` job does. Without it, `actionlint` skips the `run:` blocks and misses the findings that fail CI.
 8. Change the required checks before the PR merges. A ruleset that requires a removed job, for example `validate-version`, blocks every PR. Require `checks / checks` instead. If the repo required its old STE check, require `ste-lint / ste-lint` too.
 9. Open the PR. Its title must pass the new title check. The new `checks` and `ste-lint` jobs run on the PR itself.
 10. After the merge, run `release --dry-run` on `main`. The owner pushes the tag that it prints. Check that the `Release` run is green.

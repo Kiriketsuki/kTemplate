@@ -20,7 +20,7 @@ npx --yes github:Kiriketsuki/kTemplate#<tag> init --preset standard --template-r
 
 ## Blockers found
 
-1. **Actions do not start in private repos.** Since 2026-12-02, each job in a private repo ends at once. GitHub does not start the job, and its annotation names failed account payments or a spending limit that is too low. The last green private run was skiss `ci.yml` on 2026-12-01. This hits 7 repos: kinopy, skiss, lekse, trKip-planner, tetsudev, spin-ring and private-sKills. A retrofit PR in those repos cannot get green CI until the owner fixes billing. The 8 public repos run.
+1. **Actions often do not start in private repos.** On 2026-12-02, each job in kinopy and skiss ended at once. GitHub did not start the job, and its annotation named failed account payments or a spending limit that is too low. The same annotation shows on lekse `ci.yml` (2026-11-10). It also shows on skiss `docker-publish.yml` and `release.yml` (2026-11-28). skiss `ci.yml` was green on 2026-12-01, so the block comes and goes. It can hit each of the 7 private repos. These are kinopy, skiss, lekse, trKip-planner, tetsudev, spin-ring and private-sKills. A retrofit PR there gets green CI only while billing allows it. The 8 public repos run.
 2. **Some code reads `VERSION`.** The retrofit deletes `VERSION`. These readers break or change:
 
    | Repo | Reader | Effect when `VERSION` is gone |
@@ -33,7 +33,18 @@ npx --yes github:Kiriketsuki/kTemplate#<tag> init --preset standard --template-r
    | agenKic-orKistrator | `godot/scripts/ui/title_screen.gd` | The title screen shows `dev`. It has a fallback |
 
    Each of these repos needs a code change in its retrofit PR. Read the version from `git describe --tags --abbrev=0` at build time, or from the package manifest. Do not keep `VERSION` as a file that nothing updates.
-3. **README version badges go stale.** agenKic-orKistrator, seeKi and trKip-planner have a `version-<x>-blue` badge that `version-bump.yml` rewrote. Remove the badge, or point it at the latest GitHub release.
+3. **actionlint fails on 3 kept workflows.** The `checks` job runs `actionlint` with shellcheck, and any finding fails the job. Fix these lines in the retrofit PR:
+
+   | Repo | Workflow | Finding |
+   |:-----|:---------|:--------|
+   | dots | `shell-lint.yml:36` | SC2086, an unquoted `$SCRIPTS` |
+   | kinopy | `extend-dailies.yml:54` | SC2010, `ls` piped to `grep` |
+   | kinopy | `extend-dailies.yml:140` | SC2034, an unused loop variable |
+   | kinopy | `game-checks.yml:56` | SC2015, `A && B \|\| C` |
+   | tetsudev | `ci.yml:92` (later `ci-go.yml`) | SC2046, an unquoted command substitution |
+
+   The other 12 repos pass with shellcheck on.
+4. **README version badges go stale.** agenKic-orKistrator, seeKi and trKip-planner have a `version-<x>-blue` badge that `version-bump.yml` rewrote. Remove the badge, or point it at the latest GitHub release.
 
 ## Summary
 
@@ -55,7 +66,7 @@ npx --yes github:Kiriketsuki/kTemplate#<tag> init --preset standard --template-r
 | skiss | private | semver | tag v0.4.1 | v0.5.0 | `ci.yml` (`go`, `e2e`) | none | 1 | last |
 | agenKic-hub | public | calver | `VERSION` 26.0.15.13 | v26.0.15.14 | `ci.yml` (5 jobs), `stream-launcher.yml` | `docs.yml` (mkdocs Pages) | 5 | last |
 
-The "First tag" column is the output of `release --dry-run` in a local simulation. The simulation deleted the legacy files, ran `init` and committed the result in a copy of each clone. In all 15 copies, `init` exited 0, `check --only drift` exited 0 and `actionlint` passed. A later commit changes the tag. Run `release --dry-run` again after the merge.
+The "First tag" column is the output of `release --dry-run` in a local simulation. The simulation deleted the legacy files, ran `init` and committed the result in a copy of each clone. In all 15 copies, `init` and the full `check` exited 0. `actionlint` with shellcheck passed in 12 copies (see Blockers). A later commit changes the tag. Run `release --dry-run` again after the merge.
 
 ## Version scheme facts
 
@@ -95,7 +106,7 @@ skiss and lekse are semver repos. Their set is `VERSION`, `version-validation.ym
 
 | Workflow | Repos | State | Module |
 |:---------|:------|:------|:-------|
-| `docker-publish.yml` | usaki, spin-ring, tetsudev, seeKi, kinopy, skiss | DEAD. No successful run in any repo. skiss ran it on each tag and each run failed | `publish.docker` stays off |
+| `docker-publish.yml` | usaki, spin-ring, tetsudev, seeKi, kinopy, skiss | DEAD. No successful run in any repo, and no repo has a root `Dockerfile` | `publish.docker` stays off |
 | `publish-npm.yml` | usaki, spin-ring, tetsudev, seeKi, kinopy | DEAD. No run | `publish.npm` stays off |
 | `deploy-docs.yml`, visual-explainer form | usaki, spin-ring, tetsudev, kinopy, trKip-planner, skiss, lekse | DEAD. No Pages site. trKip-planner ran it, but its Pages site is off | `docs` stays off |
 | `deploy-docs.yml`, seeKi form | seeKi | LIVE. It pushes a `docs` branch, and Pages serves it | Keep the repo file. `docs` stays off, because the module writes a `visual-explainer` branch |
