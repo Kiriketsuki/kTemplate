@@ -247,6 +247,7 @@ assert_eq "handler: a longer remote branch does not block a new branch" "created
 assert_eq "handler: the exact remote branch skips the creation" "exists" "$(create_step feature/12-add-x)"
 
 # The run blocks of the handler read context only through env: (issue #29).
+# shellcheck disable=SC2016
 if grep -q '\${{' "$BASE_HANDLER" "$CREATE_HANDLER"; then
 	fail "handler: the run blocks hold no \${{ }} expression" "$(grep -n '\${{' "$BASE_HANDLER" "$CREATE_HANDLER")"
 else

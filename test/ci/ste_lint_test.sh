@@ -54,6 +54,7 @@ case "$out" in
 *) pass "a clean PR prints no ::error line" ;;
 esac
 
+# shellcheck disable=SC2016
 if grep -q 'PR_BODY: \${{' "$YML"; then
 	fail "the PR body stays out of the env block" "the workflow still passes PR_BODY through env"
 else
