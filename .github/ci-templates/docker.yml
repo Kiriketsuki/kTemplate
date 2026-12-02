@@ -1,7 +1,7 @@
 name: Docker Publish
 
-# Docker module (opt-in). scripts/ci-modules.sh and ktemplate init install
-# this caller. A semver tag push builds the image and pushes it to ghcr.io.
+# Docker module (opt-in). ktemplate init and ktemplate sync install this
+# caller. A semver tag push builds the image and pushes it to ghcr.io.
 
 on:
     push:

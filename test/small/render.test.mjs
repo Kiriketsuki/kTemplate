@@ -92,3 +92,11 @@ test('the base follows R8: Branch off, then the nearest ancestor branch, then ma
   assert.equal(pickBase(['feature/9-gone', 'epic/2-y'], exists), 'epic/2-y')
   assert.equal(pickBase([null, null], exists), 'main')
 })
+
+test('no caller template names a script that a child repo lacks', () => {
+  for (const name of CALLERS) {
+    const text = caller(name, presetManifest('agentic'))
+    assert.ok(!text.includes('scripts/ci-modules.sh'), `${name}: scripts/ci-modules.sh`)
+    assert.ok(!text.includes('scripts/release-tag.sh'), `${name}: scripts/release-tag.sh`)
+  }
+})

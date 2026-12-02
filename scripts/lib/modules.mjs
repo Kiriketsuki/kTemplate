@@ -107,12 +107,22 @@ const CALVER_TAG_PATTERN = String.raw`# Calver tags only (release.scheme calver)
 # zero-padded tag such as v26.03.1.0 does not match, and git-cliff skips it.
 tag_pattern = '^v[0-9]{2}\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)[a-z]*$'`
 
+// A calver repo takes no first tag from git-cliff, because "initial_tag" holds
+// a semver value. The [bump] table keeps only the pointer to the real command.
+const CALVER_BUMP = String.raw`[bump]
+# The calver scheme takes its tag from the calendar, not from git-cliff. To see
+# the tag to push, run: npx github:Kiriketsuki/kTemplate#<ref> release --dry-run
+`
+
+const BUMP_TABLE = /^\[bump\]\n[\s\S]*$/m
+
 function renderCliff(ctx) {
   const text = read('cliff.toml')
   if (ctx.manifest.modules.release?.scheme !== 'calver') return text
   if (!text.includes(SEMVER_TAG_PATTERN)) throw new Error('cliff.toml has no semver tag_pattern block to replace.')
-  // A function replacement, because "$'" in a replacement string is special.
-  return text.replace(SEMVER_TAG_PATTERN, () => CALVER_TAG_PATTERN)
+  if (!BUMP_TABLE.test(text)) throw new Error('cliff.toml has no [bump] table to replace.')
+  // Function replacements, because "$'" in a replacement string is special.
+  return text.replace(SEMVER_TAG_PATTERN, () => CALVER_TAG_PATTERN).replace(BUMP_TABLE, () => CALVER_BUMP)
 }
 
 const owned = (path, module, want, render) => Object.freeze({ path, module, cls: 'owned', want, render })

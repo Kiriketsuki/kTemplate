@@ -1,8 +1,8 @@
 name: Visual Explainer Deploy
 
-# Visual explainer module (opt-in). scripts/ci-modules.sh and ktemplate init
-# install this caller. A push to main that changes docs/visual-explainer/**
-# deploys the gallery to the visual-explainer branch for GitHub Pages.
+# Visual explainer module (opt-in). ktemplate init and ktemplate sync install
+# this caller. A push to main that changes docs/visual-explainer/** deploys
+# the gallery to the visual-explainer branch for GitHub Pages.
 
 on:
     push:

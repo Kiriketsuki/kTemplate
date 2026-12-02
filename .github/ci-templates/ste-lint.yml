@@ -1,7 +1,7 @@
 name: STE Lint
 
-# STE lint module (opt-in). scripts/ci-modules.sh and ktemplate init install
-# this caller. It lints the PR text and the changed Markdown with kilint.
+# STE lint module (opt-in). ktemplate init and ktemplate sync install this
+# caller. It lints the PR text and the changed Markdown with kilint.
 
 on:
     pull_request:

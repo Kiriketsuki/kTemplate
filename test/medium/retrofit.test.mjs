@@ -124,6 +124,24 @@ test('a calver repo gets a cliff.toml that reads calver tags', () => {
   assert.doesNotMatch(cliff, /\(-\[0-9A-Za-z\.-\]\+\)\?\$'/)
 })
 
+test('cliff.toml gives a calver repo no semver initial_tag, and no repo names a script it lacks', () => {
+  const calver = legacyRepo('26.0.2.5')
+  assert.equal(cli(calver, ['init', '--preset', 'standard', '--set', 'release.scheme=calver']).code, 0)
+  const semver = legacyRepo('26.0.2.5')
+  assert.equal(cli(semver, ['init', '--preset', 'standard']).code, 0)
+  const calverCliff = read(calver, 'cliff.toml')
+  const semverCliff = read(semver, 'cliff.toml')
+  assert.doesNotMatch(calverCliff, /^initial_tag/m, 'a calver repo has no semver first tag')
+  assert.match(calverCliff, /^\[bump\]$/m)
+  assert.match(semverCliff, /^initial_tag = "v0\.1\.0"$/m)
+  for (const [name, text] of [['calver', calverCliff], ['semver', semverCliff]]) {
+    assert.ok(!text.includes('scripts/release-tag.sh'), `${name}: no scripts/release-tag.sh`)
+    assert.ok(!text.includes('scripts/ci-modules.sh'), `${name}: no scripts/ci-modules.sh`)
+    assert.ok(text.includes('npx github:Kiriketsuki/kTemplate#<ref> release --dry-run'), `${name}: names the ktemplate command`)
+  }
+  assert.equal(cli(calver, ['check', '--only', 'drift']).code, 0)
+})
+
 test('--set on any command other than init exits 2 with a clear message', () => {
   const dir = legacyRepo('26.0.2.5')
   assert.equal(cli(dir, ['init', '--preset', 'standard']).code, 0)

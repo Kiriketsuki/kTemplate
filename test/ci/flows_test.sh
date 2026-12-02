@@ -201,4 +201,56 @@ else
 	echo "       git-cliff is not on PATH. The git-cliff checks skip."
 fi
 
+# Issue branch handler (issue #29). The steps run from their real run blocks.
+# The base step and the create step must match the exact ref, never a substring.
+HANDLER_YML="$REPO_ROOT/.github/ci-templates/issue-branch-handler.yml"
+BASE_HANDLER=$(mktemp_dir)/base.sh
+extract_run "$HANDLER_YML" "Calculate base branch" >"$BASE_HANDLER"
+CREATE_HANDLER=$(mktemp_dir)/create.sh
+extract_run "$HANDLER_YML" "Create branch" >"$CREATE_HANDLER"
+
+hdir=$(mktemp_dir)
+new_repo "$hdir"
+(cd "$hdir/work" && git checkout --quiet -b feature/12-add-x && git push --quiet origin feature/12-add-x && git checkout --quiet main)
+
+# base_step OVERRIDE prints BASE_BRANCH and BASE_SOURCE from the GITHUB_ENV file.
+base_step() {
+	local envfile="$hdir/base.env"
+	: >"$envfile"
+	(cd "$hdir/work" && GITHUB_ENV="$envfile" BRANCH_OFF_OVERRIDE="$1" PARENT_EXISTS=false PARENT_BRANCH_NAME="" \
+		CURRENT_PREFIX=task BRANCH_BASE="" bash -e "$BASE_HANDLER" >/dev/null 2>&1)
+	tr '\n' ' ' <"$envfile"
+}
+
+assert_eq "handler: Branch off with the exact name is used" \
+	"BASE_BRANCH=feature/12-add-x BASE_SOURCE=override " "$(base_step feature/12-add-x)"
+assert_eq "handler: Branch off with a name prefix is not a match" \
+	"BASE_OVERRIDE_MISSING=feat BASE_BRANCH=main BASE_SOURCE=default " "$(base_step feat)"
+assert_eq "handler: Branch off with a name suffix is not a match" \
+	"BASE_OVERRIDE_MISSING=12-add-x BASE_BRANCH=main BASE_SOURCE=default " "$(base_step 12-add-x)"
+assert_eq "handler: a glob in Branch off is not a match" \
+	"BASE_OVERRIDE_MISSING=feature/* BASE_BRANCH=main BASE_SOURCE=default " "$(base_step 'feature/*')"
+
+# create_step NAME prints "exists" when the step skips, else "created".
+create_step() {
+	local envfile="$hdir/create.env" out
+	: >"$envfile"
+	out=$(cd "$hdir/work" && git checkout --quiet main && GITHUB_ENV="$envfile" BRANCH_NAME="$1" BASE_BRANCH=main bash -e "$CREATE_HANDLER" 2>&1) || out="step failed: $out"
+	case "$out" in
+	*"already exists"*) echo exists ;;
+	*"step failed"*) echo "$out" ;;
+	*) echo created ;;
+	esac
+}
+
+assert_eq "handler: a longer remote branch does not block a new branch" "created" "$(create_step feature/12-add)"
+assert_eq "handler: the exact remote branch skips the creation" "exists" "$(create_step feature/12-add-x)"
+
+# The run blocks of the handler read context only through env: (issue #29).
+if grep -q '\${{' "$BASE_HANDLER" "$CREATE_HANDLER"; then
+	fail "handler: the run blocks hold no \${{ }} expression" "$(grep -n '\${{' "$BASE_HANDLER" "$CREATE_HANDLER")"
+else
+	pass "handler: the run blocks hold no \${{ }} expression"
+fi
+
 finish "flows_test"
