@@ -1,7 +1,8 @@
 // @size small
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { ManifestError, canonical, diverged, isOn, presetManifest, serialize, toggle, validate } from '../../scripts/lib/manifest.mjs'
+import { DEFAULT_TEMPLATE_REF, ManifestError, canonical, diverged, isOn, presetManifest, serialize, toggle, validate } from '../../scripts/lib/manifest.mjs'
 
 const errorsOf = (m) => validate(m).errors.map((e) => e.split(' ')[0])
 
@@ -9,10 +10,28 @@ test('every preset is valid and uses the canonical object form', () => {
   for (const name of ['minimal', 'standard', 'agentic']) {
     const m = presetManifest(name)
     assert.deepEqual(validate(m).errors, [], name)
-    assert.equal(m.templateRef, 'v0.1.0')
+    assert.equal(m.templateRef, DEFAULT_TEMPLATE_REF)
     assert.equal(typeof m.modules.harness, 'object')
     assert.equal(typeof m.modules.harness.enabled, 'boolean')
   }
+})
+
+// The default ref is the tag of the running package. This test reads
+// package.json on its own, so a release that bumps only one side fails here.
+test('the default templateRef equals v plus the package.json version', () => {
+  const root = new URL('../../', import.meta.url)
+  const { version } = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
+  assert.match(version, /^\d+\.\d+\.\d+$/)
+  assert.equal(DEFAULT_TEMPLATE_REF, `v${version}`)
+  assert.equal(presetManifest('standard').templateRef, `v${version}`)
+  assert.equal(canonical({}).templateRef, `v${version}`)
+  const schema = JSON.parse(readFileSync(new URL('schemas/ktemplate.schema.json', root), 'utf8'))
+  assert.ok(schema.$id.includes(`/kTemplate/v${version}/`), 'the schema $id names the same tag')
+})
+
+test('an explicit templateRef overrides the default', () => {
+  assert.equal(presetManifest('standard', 'v9.9.9').templateRef, 'v9.9.9')
+  assert.equal(canonical({ templateRef: 'v1.2.3' }).templateRef, 'v1.2.3')
 })
 
 test('the presets match the spec table', () => {

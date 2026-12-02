@@ -2,8 +2,9 @@ name: Issue Branch Handler
 
 # Legacy, opt-in module. The default path is the local command
 # ktemplate branch, which makes the branch in under 2 seconds. Install
-# this handler with scripts/ci-modules.sh enable issue-branch-handler only when a repo
-# wants the server to make branches and draft PRs.
+# this handler only when a repo wants the server to make branches and draft
+# PRs. Run scripts/ci-modules.sh enable issue-branch-handler, or set
+# branching to legacy-action in ktemplate.json.
 #
 # Makes the branch and the draft PR for an issue when someone adds the
 # start label. A new issue gets no branch, so it can wait with no branch

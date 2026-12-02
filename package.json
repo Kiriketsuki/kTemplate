@@ -1,6 +1,6 @@
 {
   "name": "ktemplate",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The kTemplate CLI. It renders the CI modules and the agent harness of a repo from ktemplate.json.",
   "license": "MIT",
   "private": true,

@@ -1,8 +1,8 @@
 name: CI
 
-# Core checks module. scripts/ci-modules.sh installs this caller. The job runs
-# the PR title check, the branch name check, actionlint and the repo check
-# command in one runner.
+# Core checks module. scripts/ci-modules.sh and ktemplate init install this
+# caller. The job runs the PR title check, the branch name check, actionlint
+# and the repo check command in one runner.
 
 on:
     pull_request:

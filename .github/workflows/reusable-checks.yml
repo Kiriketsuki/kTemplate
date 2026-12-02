@@ -62,7 +62,7 @@ jobs:
                   PR_TITLE: ${{ github.event.pull_request.title }}
                   TYPES_INPUT: ${{ inputs.commit-types }}
               run: |
-                  # The spec list (R12) has no saga and no epic type.
+                  # The default list follows the spec (R12), plus the epic and saga types.
                   types="$TYPES_INPUT"
                   if [ -z "$types" ] && [ -f hierarchy.json ]; then
                     types=$(jq -r '(.commitTypes // []) | join(" ")' hierarchy.json)

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Kiriketsuki/kTemplate/v0.1.0/schemas/ktemplate.schema.json",
+  "$id": "https://raw.githubusercontent.com/Kiriketsuki/kTemplate/v0.1.1/schemas/ktemplate.schema.json",
   "title": "kTemplate manifest, version 1",
   "description": "ktemplate.json. Rule V1 of the modular toggles spec. The CLI checks V2 to V9 apart, because they span fields.",
   "type": "object",

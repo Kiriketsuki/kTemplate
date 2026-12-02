@@ -1,7 +1,7 @@
 name: STE Lint
 
-# STE lint module (opt-in). scripts/ci-modules.sh installs this caller. It
-# lints the PR text and the changed Markdown with kilint.
+# STE lint module (opt-in). scripts/ci-modules.sh and ktemplate init install
+# this caller. It lints the PR text and the changed Markdown with kilint.
 
 on:
     pull_request:
@@ -17,5 +17,9 @@ concurrency:
 jobs:
     ste-lint:
         uses: Kiriketsuki/kTemplate/.github/workflows/reusable-ste-lint.yml@KTEMPLATE_REF
+        with:
+            # A full commit SHA of Kiriketsuki/agenKic-hub. A kilint change
+            # then reaches a repo only when its caller moves this pin.
+            kilint-ref: 4dc746ba6dd08509e46e3201129679efab0cf48c
         permissions:
             contents: read
