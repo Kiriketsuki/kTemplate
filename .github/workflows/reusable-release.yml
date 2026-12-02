@@ -1,9 +1,10 @@
-name: Semver Release (reusable)
+name: Release (reusable)
 
 # Makes a GitHub Release for a version tag that a person pushed on main. The
 # scheme input picks the tag form: semver vX.Y.Z[-pre] (the default) or calver
-# vYY.MAJOR.MINOR.PATCH[suffix], the form of the old kTemplate version line. The caller runs it on a tag push. The tag is the only version record,
-# so no workflow writes a version file and no merge bumps a version.
+# vYY.MAJOR.MINOR.PATCH[suffix], the form of the old kTemplate version line.
+# The caller runs it on a tag push. The tag is the only version record, so no
+# workflow writes a version file and no merge bumps a version.
 #
 # The job:
 #   1. checks that the tag matches the scheme and that main holds the tag commit,

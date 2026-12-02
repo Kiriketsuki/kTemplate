@@ -131,8 +131,8 @@ calver_step() {
 }
 (cd "$clone" && git tag -a v26.0.15.13 -m calver && git tag -a v26.0.15.13a -m hotfix)
 out=$(calver_step "$clone" v26.0.15.13a) || out="step failed"
-assert_eq "release step: a calver hotfix tag passes and is not a prerelease" 	"tag=v26.0.15.13a|major=v26|prerelease=false" "$(printf '%s' "$out" | tr '
-' '|' | sed 's/|$//')"
+assert_eq "release step: a calver hotfix tag passes and is not a prerelease" \
+	"tag=v26.0.15.13a|major=v26|prerelease=false" "$(printf '%s' "$out" | tr '\n' '|' | sed 's/|$//')"
 assert_fails "release step: a semver tag fails the calver scheme" calver_step "$clone" v0.1.0
 
 # Branch name step (issue #24). The step and isValidRemoteRef must give the same

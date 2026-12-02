@@ -50,7 +50,9 @@ function withScheme(text, scheme) {
 function withCommand(text, run) {
   if (!Array.isArray(run) || run.length === 0) return text
   const command = JSON.stringify(run.join(' && '))
-  return text.replace(/(\n {8}uses: [^\n]*reusable-checks\.yml[^\n]*\n)/, `$1        with:\n            command: ${command}\n`)
+  // A function replacement, because the command is user text. In a
+  // replacement string, "$&" or "$'" would splice in parts of the caller.
+  return text.replace(/(\n {8}uses: [^\n]*reusable-checks\.yml[^\n]*\n)/, (line) => `${line}        with:\n            command: ${command}\n`)
 }
 
 export const upstream = UPSTREAM

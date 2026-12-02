@@ -74,6 +74,11 @@ export function planRelease(target, scheme, today) {
     lines.push('next version: none, because no Conventional Commit follows the baseline')
     return { lines, next: null }
   }
+  // A guard for every path: the next tag never sits below the baseline.
+  if (base !== null && !untagged && compareVersions(next, base.version) <= 0) {
+    lines.push(`next version: none, because ${formatVersion(scheme, next)} is not above the baseline. Check the clock and the tags.`)
+    return { lines, next: null }
+  }
   if (scheme === 'calver' && base !== null && !untagged && base.version.yy !== next.yy) {
     lines.push(`year rollover: ${String(base.version.yy).padStart(2, '0')} to ${String(next.yy).padStart(2, '0')}, so the version starts at YY.0.0.0`)
   }

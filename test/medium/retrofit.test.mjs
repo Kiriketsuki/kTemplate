@@ -91,6 +91,17 @@ test('a calver repo gets a cliff.toml that reads calver tags', () => {
   const dir = legacyRepo('26.0.2.5')
   assert.equal(cli(dir, ['init', '--preset', 'standard', '--set', 'release.scheme=calver']).code, 0)
   const cliff = read(dir, 'cliff.toml')
-  assert.match(cliff, /^tag_pattern = '\^v\[0-9\]\{2\}\\.\[0-9\]\+\\.\[0-9\]\+\\.\[0-9\]\+\[a-z\]\*\$'$/m)
+  const part = String.raw`(0|[1-9][0-9]*)`
+  assert.ok(cliff.includes(String.raw`tag_pattern = '^v[0-9]{2}\.${part}\.${part}\.${part}[a-z]*$'`))
   assert.doesNotMatch(cliff, /\(-\[0-9A-Za-z\.-\]\+\)\?\$'/)
+})
+
+test('--set on any command other than init exits 2 with a clear message', () => {
+  const dir = legacyRepo('26.0.2.5')
+  assert.equal(cli(dir, ['init', '--preset', 'standard']).code, 0)
+  for (const args of [['toggle', 'steLint', 'ci'], ['sync'], ['release', '--dry-run'], ['check']]) {
+    const r = cli(dir, [...args, '--set', 'steLint=ci'])
+    assert.equal(r.code, 2, args.join(' '))
+    assert.match(r.out, /--set works with init only/)
+  }
 })

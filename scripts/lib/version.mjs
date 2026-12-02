@@ -52,7 +52,25 @@ export function compareVersions(a, b) {
   if (a.pre === b.pre) return 0
   if (a.pre === '') return 1
   if (b.pre === '') return -1
-  return a.pre < b.pre ? -1 : 1
+  return comparePre(a.pre.slice(1), b.pre.slice(1))
+}
+
+// Semver rule 11: compare the dot-separated parts in order. Two numeric parts
+// compare as numbers, so rc.10 follows rc.9. A numeric part comes before a
+// text part. With an equal start, the shorter list comes first.
+function comparePre(a, b) {
+  const x = a.split('.')
+  const y = b.split('.')
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (x[i] === y[i]) continue
+    const xn = /^\d+$/.test(x[i])
+    const yn = /^\d+$/.test(y[i])
+    if (xn && yn) return Number(x[i]) - Number(y[i])
+    if (xn) return -1
+    if (yn) return 1
+    return x[i] < y[i] ? -1 : 1
+  }
+  return x.length - y.length
 }
 
 const BUMP_RANK = Object.freeze({ none: 0, hotfix: 1, patch: 2, minor: 3, major: 4 })
@@ -77,13 +95,15 @@ export function maxBump(bumps) {
   return bumps.reduce((best, b) => (BUMP_RANK[b] > BUMP_RANK[best] ? b : best), 'none')
 }
 
-// The next version after "last" for a bump. today is a Date. For calver, a new
-// year resets the version to YY.0.0.0, as the old workflow did.
+// The next version after "last" for a bump. today is a Date. For calver, a
+// later year resets the version to YY.0.0.0, as the old workflow did. An
+// earlier year, for example a wrong clock, never resets, so the next version
+// never falls below the baseline.
 export function nextVersion(scheme, last, bump, today = new Date()) {
   if (bump === 'none') return null
   if (scheme === 'calver') {
     const yy = today.getUTCFullYear() % 100
-    if (last === null || last.yy !== yy) return { yy, major: 0, minor: 0, patch: 0, suffix: '', pre: '' }
+    if (last === null || yy > last.yy) return { yy, major: 0, minor: 0, patch: 0, suffix: '', pre: '' }
     if (bump === 'major') return { ...last, major: last.major + 1, minor: 0, patch: 0, suffix: '' }
     if (bump === 'minor') return { ...last, minor: last.minor + 1, patch: 0, suffix: '' }
     if (bump === 'patch') return { ...last, patch: last.patch + 1, suffix: '' }

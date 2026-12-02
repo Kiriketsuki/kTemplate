@@ -170,6 +170,10 @@ The baseline is the higher of two values: the latest tag of the scheme, and the 
 
 `scripts/release-tag.sh` takes semver tags only. In a calver repo, push the tag that `release --dry-run` prints.
 
+A calver repo needs `templateRef` `v0.1.0` or later, because older kTemplate refs have no `scheme` input.
+
+Run the kTemplate tests with `bash scripts/checks.sh all`. For the node tests alone, run `node --test test/small/*.test.mjs test/medium/*.test.mjs`. Do not pass the bare `test/` folder, because Node 24 reads it as a module path.
+
 ## Migrate an older repo
 
 On 2026-12-02 the user decided to retrofit all 15 repos on the old CI now. The per-repo map is in [docs/retrofit/](../docs/retrofit/README.md). It gives each repo its exact flags and files. This section gives the general steps.

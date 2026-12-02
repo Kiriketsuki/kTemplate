@@ -196,6 +196,9 @@ async function main(argv) {
   const [command, ...rest] = positional
   if (options.version) return { code: 0, lines: [VERSION] }
   if (command === undefined || command === 'help' || options.help) return { code: command === undefined && !options.help ? 2 : 0, lines: [HELP] }
+  if (options.set.length > 0 && command !== 'init') {
+    throw new UsageError(`--set works with init only. To change one value after init, run: ktemplate toggle <path> <value>`)
+  }
   const target = targetOf(options)
   switch (command) {
     case 'init': return cmdInit(target, options)

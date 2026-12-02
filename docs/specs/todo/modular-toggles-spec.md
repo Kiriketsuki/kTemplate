@@ -641,7 +641,7 @@ Feature: Modular toggles and presets
 
 | ID | Task | Thread | Dependencies | Status | Reqs | Boundary | Check |
 |:---|:-----|:-------|:-------------|:-------|:-----|:---------|:------|
-| T1 | Add `schemas/ktemplate.schema.json`, the three presets and V1 to V9 | Build: harness | None | pending | D1, Validation | `schemas/`, `scripts/`, `test/` | `node --test test/` exits 0 on a fixture per V rule |
+| T1 | Add `schemas/ktemplate.schema.json`, the three presets and V1 to V9 | Build: harness | None | pending | D1, Validation | `schemas/`, `scripts/`, `test/` | `node --test test/small/*.test.mjs test/medium/*.test.mjs` exits 0 on a fixture per V rule |
 | T2 | Add `ktemplate.mjs` with `init`, `toggle`, `sync`, `check` and the ledger | Build: harness | T1 | pending | D4, D6, Z3 | `scripts/`, `test/` | E9 passes |
 | T3 | Add the reusable workflows and the tag release | Build: ci | None | pending | D2, S1, S2, S3 | `.github/workflows/`, `cliff.toml` | E3 passes, and `actionlint` exits 0 |
 | T4 | Add the caller renderer for `ci.yml` and the publish and docs callers | Build: harness | T2, T3 | pending | D5, Z1 | `scripts/`, `test/` | No rendered workflow matches `detect`, `hashFiles` or a toggle in `if:` |

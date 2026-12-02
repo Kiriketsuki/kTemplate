@@ -252,7 +252,7 @@ Feature: Hierarchy skins
 
 | ID | Task | Priority | Dependencies | Status | Reqs | Boundary | Check |
 |:---|:-----|:---------|:-------------|:-------|:-----|:---------|:------|
-| T1 | Add the schema, both skins, `hierarchy.json` and `hierarchy.mjs check` | High | None | pending | R1, R2, R3, R4, R12 | `hierarchy.json`, `skins/`, `schemas/`, `scripts/hierarchy.mjs`, `test/` | `node --test test/` exits 0, and `node scripts/hierarchy.mjs check` exits 0 |
+| T1 | Add the schema, both skins, `hierarchy.json` and `hierarchy.mjs check` | High | None | pending | R1, R2, R3, R4, R12 | `hierarchy.json`, `skins/`, `schemas/`, `scripts/hierarchy.mjs`, `test/` | `node --test test/small/*.test.mjs test/medium/*.test.mjs` exits 0, and `node scripts/hierarchy.mjs check` exits 0 |
 | T2 | Add `hierarchy.mjs labels` with `--dry-run` | High | T1 | pending | R5 | `scripts/hierarchy.mjs`, `test/` | In the scratch repo, a second `labels --dry-run` prints `no changes` |
 | T3 | Add `hierarchy.mjs templates` and render the issue templates | High | T1 | pending | R4, R6 | `scripts/hierarchy.mjs`, `.github/ISSUE_TEMPLATE/` | `node scripts/hierarchy.mjs templates --check` exits 0 |
 | T4 | Make the handler read the skin, apply the branch rules and the base order | High | T1, T3 | pending | R7, R8, R9 | `.github/ci-templates/issue-branch-handler.yml` | In the scratch repo, the seven Scenario Outline rows give the stated results |
@@ -266,7 +266,7 @@ Feature: Hierarchy skins
 
 ## Exit Criteria
 
-- [ ] All Must-Have scenarios pass: `node --test test/` exits 0, and the scratch-repo log shows each handler scenario.
+- [ ] All Must-Have scenarios pass: `node --test test/small/*.test.mjs test/medium/*.test.mjs` exits 0, and the scratch-repo log shows each handler scenario.
 - [ ] No regressions: a repo with no `hierarchy.json` still gets `task/<n>-*` branches.
 - [ ] CLI contracts match the implementation: `node scripts/hierarchy.mjs --help` lists `check`, `labels`, `templates` and `init`.
 - [ ] Templates are current: `node scripts/hierarchy.mjs templates --check` exits 0 on main.

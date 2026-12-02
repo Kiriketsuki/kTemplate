@@ -6,7 +6,8 @@ name: Docker Publish (reusable)
 #
 # Image tags for semver: X.Y.Z, X.Y, and latest. A prerelease tag vX.Y.Z-pre
 # gets only X.Y.Z-pre. Image tags for calver: YY.MAJOR.MINOR.PATCH[suffix],
-# YY.MAJOR.MINOR, and latest. No tag uses the commit SHA.
+# YY.MAJOR.MINOR, and latest. Only the highest release tag of the scheme gets
+# latest, so a fix on an old line never moves it. No tag uses the commit SHA.
 
 on:
     workflow_call:
@@ -52,6 +53,22 @@ jobs:
               run: |
                   tag="${TAG_INPUT:-$GITHUB_REF_NAME}"
                   version="${tag#v}"
+                  # highest_tag prints the highest release tag of a scheme. Only
+                  # that tag moves latest, so a fix on an old line never takes
+                  # latest. A semver prerelease never counts.
+                  highest_tag() {
+                    git fetch --quiet --tags origin 2>/dev/null || true
+                    git tag --list 'v*' | awk -v scheme="$1" '
+                      function rank(s,  n, i) { n = 0; for (i = 1; i <= length(s); i++) n = n * 26 + index("abcdefghijklmnopqrstuvwxyz", substr(s, i, 1)); return n }
+                      scheme == "calver" && /^v[0-9][0-9]\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)[a-z]*$/ {
+                        v = substr($0, 2); s = v; sub(/^[0-9.]*/, "", s); split(substr(v, 1, length(v) - length(s)), p, ".")
+                        printf "%03d %09d %09d %09d %012d %s\n", p[1], p[2], p[3], p[4], rank(s), $0
+                      }
+                      scheme == "semver" && /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ {
+                        split(substr($0, 2), p, ".")
+                        printf "%09d %09d %09d %s\n", p[1], p[2], p[3], $0
+                      }' | sort | tail -n 1 | awk '{ print $NF }'
+                  }
                   # The registry needs a lower-case image name.
                   image="ghcr.io/$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')"
                   if [ "$SCHEME" = calver ]; then
@@ -61,7 +78,7 @@ jobs:
                       exit 1
                     fi
                     line=$(printf '%s' "$version" | cut -d. -f1-3)
-                    tags="${image}:${version},${image}:${line},${image}:latest"
+                    tags="${image}:${version},${image}:${line}"
                   else
                     re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
                     if ! printf '%s' "$tag" | grep -Eq "$re"; then
@@ -72,9 +89,12 @@ jobs:
                       *-*) tags="${image}:${version}" ;;
                       *)
                         minor="${version%.*}"
-                        tags="${image}:${version},${image}:${minor},${image}:latest"
+                        tags="${image}:${version},${image}:${minor}"
                         ;;
                     esac
+                  fi
+                  if [ "$tag" = "$(highest_tag "${SCHEME:-semver}")" ]; then
+                    tags="${tags},${image}:latest"
                   fi
                   {
                     echo "image=$image"

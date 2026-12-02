@@ -115,3 +115,20 @@ test('a setting from the command line takes the type of the setting', () => {
   assert.equal(coerceSetting(nodeAt('harness.fitness.maxFileLines').node, 'x', '900'), 900)
   assert.deepEqual(validate(toggle(presetManifest('standard'), 'ci.run', 'make test')).errors, [])
 })
+
+test('a calver clock in an earlier year never resets, and never goes below the baseline', () => {
+  const DEC_2026_CLOCK = new Date('2026-12-02T00:00:00Z')
+  assert.equal(next('calver', '27.1.0.0', 'patch', DEC_2026_CLOCK), '27.1.0.1')
+  assert.equal(next('calver', '27.1.0.0', 'minor', DEC_2026_CLOCK), '27.1.1.0')
+  assert.ok(compareVersions(cal(next('calver', '27.1.0.0', 'patch', DEC_2026_CLOCK)), cal('27.1.0.0')) > 0)
+})
+
+test('numeric prerelease parts compare as numbers', () => {
+  const s = (x) => parseVersion('semver', x)
+  assert.ok(compareVersions(s('1.0.0-rc.10'), s('1.0.0-rc.9')) > 0)
+  assert.ok(compareVersions(s('1.0.0-rc.9'), s('1.0.0-rc.10')) < 0)
+  assert.ok(compareVersions(s('1.0.0-alpha'), s('1.0.0-alpha.1')) < 0)
+  assert.ok(compareVersions(s('1.0.0-1'), s('1.0.0-alpha')) < 0)
+  assert.ok(compareVersions(s('1.0.0-beta.2'), s('1.0.0-alpha.9')) > 0)
+  assert.equal(compareVersions(s('1.0.0-rc.1'), s('1.0.0-rc.1')), 0)
+})

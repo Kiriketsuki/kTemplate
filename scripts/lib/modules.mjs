@@ -103,8 +103,9 @@ const SEMVER_TAG_PATTERN = String.raw`# Strict semver tags only. The old calenda
 # so git-cliff skips them.
 tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'`
 const CALVER_TAG_PATTERN = String.raw`# Calver tags only (release.scheme calver): vYY.MAJOR.MINOR.PATCH[suffix].
-# A zero-padded tag such as v26.03.1.0 does not match, so git-cliff skips it.
-tag_pattern = '^v[0-9]{2}\.[0-9]+\.[0-9]+\.[0-9]+[a-z]*$'`
+# The parts after YY take no leading zero, as in the release workflow. So a
+# zero-padded tag such as v26.03.1.0 does not match, and git-cliff skips it.
+tag_pattern = '^v[0-9]{2}\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)[a-z]*$'`
 
 function renderCliff(ctx) {
   const text = read('cliff.toml')

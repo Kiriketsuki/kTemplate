@@ -12,7 +12,7 @@ status=0
 # A repo made from the template calls the library in kTemplate and has no copy
 # after scripts/ci-modules.sh init. The tests of the library then skip, and the
 # tests of the scripts that the repo keeps still run.
-library_tests=" ci_modules_test flows_test lint_test "
+library_tests=" ci_modules_test flows_test lint_test publish_test "
 has_library=1
 [ -f "$root/.github/workflows/reusable-checks.yml" ] || has_library=0
 
