@@ -1,9 +1,29 @@
-# Register
+# Proof stamp
 
-A copper tab lifts off the upper arm of a teal K. The matching cut edges show how a module fits back into its template. The one-pixel gap stays open at favicon size.
+One block prints a stack of matching sheets. A brass key holds the type in place. The K reads backward on the die and forward on the top sheet.
 
-Draw the mark on a 64-unit square. Use solid fills, square terminals and a 12-unit stem. Keep the rising cuts at 45 degrees. Use teal `#258579` for the body, copper `#cf753e` for the tab and paper `#f7eedb` for the app tile.
+## Drawing
 
-The studies in `explorations/` show three approaches. Ledger uses a binding and three entries. Press uses a stamp above a sheet. Register uses the product initial and gives the removable module a place in the letter.
+Use a 128-unit square for the master. Draw contours at 1.8 to 2.2 units and grain lines at about 1 unit. Light falls from the upper left. Use plum `#472e32` for outlines, cherry `#973f39` for the handle, brass `#c19a57` for the key and cream `#fff0cc` for fresh paper.
 
-From the repository root, run `uv run showcase/icon/export.py` to build the four PNG icons. To rebuild the family sheet, append `--siblings PATH`, where PATH contains the Kinopy, kifune and skiss checkouts. Open `index.html` for the specimen.
+Use the hand-drawn pixel versions at 16 and 32 px. Their silhouettes span 14 and 27 pixels respectively. At 16 px, a clear row separates the die from the print. At 32 px, the collar and the paper edges return.
+
+The [studies](explorations/) include the early letterforms, Register as study 4, a proof stamp, a seed tray and a loom. The stamp shows both the master and the copy in a single impression.
+
+## Export
+
+Run `uv run showcase/icon/export.py` from the repository root. It builds the PNGs, the two-size ICO and the 1280 × 640 social preview. It stages the public set in [assets/brand](../../assets/brand/). To rebuild the [contact sheet](media/contact-sheet.png), append `--siblings PATH`, where PATH contains the Kinopy, kifune and skiss checkouts.
+
+Open [the specimen](index.html) to compare sizes and studies.
+
+## README header
+
+Paste this snippet at the top of the repository README.
+
+```markdown
+<img src="assets/brand/mark.svg" width="96" height="96" alt="A stamp lifting from a printed K">
+
+# kTemplate
+
+One template keeps a fleet of repositories in sync.
+```
