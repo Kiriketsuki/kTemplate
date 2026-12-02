@@ -86,3 +86,11 @@ test('semver release --dry-run reads a semver VERSION when the repo has no tag',
   assert.match(r.out, /scheme: semver/)
   assert.match(r.out, /next version: v1\.52\.3$/m)
 })
+
+test('a calver repo gets a cliff.toml that reads calver tags', () => {
+  const dir = legacyRepo('26.0.2.5')
+  assert.equal(cli(dir, ['init', '--preset', 'standard', '--set', 'release.scheme=calver']).code, 0)
+  const cliff = read(dir, 'cliff.toml')
+  assert.match(cliff, /^tag_pattern = '\^v\[0-9\]\{2\}\\.\[0-9\]\+\\.\[0-9\]\+\\.\[0-9\]\+\[a-z\]\*\$'$/m)
+  assert.doesNotMatch(cliff, /\(-\[0-9A-Za-z\.-\]\+\)\?\$'/)
+})

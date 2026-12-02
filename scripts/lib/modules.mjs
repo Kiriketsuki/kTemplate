@@ -97,13 +97,30 @@ function renderHierarchy(ctx) {
   return `${JSON.stringify(doc, null, 2)}\n`
 }
 
+// git-cliff finds the previous release by tag_pattern. A calver repo needs the
+// calver form there, or the notes of each release start at the first commit.
+const SEMVER_TAG_PATTERN = String.raw`# Strict semver tags only. The old calendar tags (v26.0.1.4) have four parts,
+# so git-cliff skips them.
+tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'`
+const CALVER_TAG_PATTERN = String.raw`# Calver tags only (release.scheme calver): vYY.MAJOR.MINOR.PATCH[suffix].
+# A zero-padded tag such as v26.03.1.0 does not match, so git-cliff skips it.
+tag_pattern = '^v[0-9]{2}\.[0-9]+\.[0-9]+\.[0-9]+[a-z]*$'`
+
+function renderCliff(ctx) {
+  const text = read('cliff.toml')
+  if (ctx.manifest.modules.release?.scheme !== 'calver') return text
+  if (!text.includes(SEMVER_TAG_PATTERN)) throw new Error('cliff.toml has no semver tag_pattern block to replace.')
+  // A function replacement, because "$'" in a replacement string is special.
+  return text.replace(SEMVER_TAG_PATTERN, () => CALVER_TAG_PATTERN)
+}
+
 const owned = (path, module, want, render) => Object.freeze({ path, module, cls: 'owned', want, render })
 const seeded = (path, module, want, render, blocks = null) => Object.freeze({ path, module, cls: 'seeded', want, render, blocks })
 
 export const FILES = Object.freeze([
   owned('.github/workflows/ci.yml', 'ci', (m) => isOn(m, 'ci'), (c) => renderCaller(CATALOG, 'ci', c)),
   owned('.github/workflows/release.yml', 'release', (m) => isOn(m, 'release'), (c) => renderCaller(CATALOG, 'release', c)),
-  seeded('cliff.toml', 'release', (m) => isOn(m, 'release'), () => read('cliff.toml')),
+  seeded('cliff.toml', 'release', (m) => isOn(m, 'release'), renderCliff),
   owned('.github/workflows/issue-branch-handler.yml', 'branching', (m) => m.modules.branching === 'legacy-action', (c) => renderCaller(CATALOG, 'issue-branch-handler', c)),
   owned('.github/actions/sanitize-branch-name/action.yml', 'branching', (m) => m.modules.branching === 'legacy-action', () => read('.github/actions/sanitize-branch-name/action.yml')),
   owned('hierarchy.json', 'hierarchy', (m) => isOn(m, 'hierarchy'), renderHierarchy),
