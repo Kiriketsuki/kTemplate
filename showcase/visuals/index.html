@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>kTemplate / Fleet Atlas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101411;color:#e5e7d5;font:14px Arial,sans-serif}main{max-width:1700px;margin:auto;padding:0 4vw}header,footer,.bar,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}header{height:68px;border-bottom:1px solid #495048}header strong{font-size:24px;letter-spacing:-1.8px}small,button,label,.mono,footer{font:11px/1.5 Consolas,monospace;letter-spacing:1.3px;text-transform:uppercase}.accent{color:#ff8854}h1{font-size:clamp(60px,8vw,124px);line-height:.9;letter-spacing:-.085em;margin:0}section{padding:32px 0 23px;display:flex;align-items:end;justify-content:space-between}section p{max-width:285px;color:#b5bcae;line-height:1.5;margin:0}article{border:1px solid #485147;background:#151c18}.bar{padding:12px 16px;border-bottom:1px solid #384339}button{color:inherit;background:transparent;border:1px solid #536153;padding:7px 12px;cursor:pointer}button:hover,button:focus-visible{border-color:#ff8854}button[aria-pressed=true]{background:#ff8854;color:#101411;border-color:#ff8854}.stage{position:relative}canvas{display:block;width:100%;height:clamp(320px,47vh,565px)}.key{position:absolute;bottom:12px;left:16px;color:#cbd4be;background:#151c18;padding:4px}.base{border-top:1px solid #384339;padding:16px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:12px}nav{justify-content:start;flex-wrap:wrap;gap:5px}#detail{margin:0;color:#d5dbcb;line-height:1.5}footer{padding:15px 0;color:#acb5a5}@media(max-width:700px){section{display:block}section p{margin-top:14px}.base{grid-template-columns:1fr}header small{font-size:9px}footer{align-items:start}canvas{height:350px}}
+</style><main><header><strong>kTemplate<span class="accent">/</span></strong><small>Engineering field series &nbsp; / &nbsp; Vol. 01</small></header><section><h1>Fleet atlas<span class="accent">.</span></h1><p>A field study of fifteen repositories shaped by one modular template.</p></section><article><div class="bar"><small><span class="accent">●</span> &nbsp; Repository topography</small><button id="motion">Pause motion</button></div><div class="stage"><canvas aria-label="Animated terrain map with fifteen repository peaks and signal paths"></canvas><small class="key">△ &nbsp; Repository &nbsp; / &nbsp; 15 stations</small></div><div class="base"><nav aria-label="CLI operation"></nav><p id="detail" aria-live="polite"></p></div></article><footer><span>KT / FIELD PLATE 032</span><span>Simulated fleet &nbsp; · &nbsp; Procedural terrain</span></footer></main>
+<script>
+const commands = [
+ ['init','A preset seeds each repository with its first manifest.'],
+ ['sync','The manifest drives file updates. The ledger tracks the files kTemplate owns.'],
+ ['check','Each station checks its files against the template and reports drift.'],
+ ['release','Issue → branch → pull request → main → version tag. A person tags the release.']
+];
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+let mode=1, time=0, last=0, paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const colors=['#c6e789','#ff8854','#75d9b2','#c6acff'];
+const peaks=Array.from({length:15},(_,i)=>({x:(i%5-2)*1.44+.32*Math.sin(i*3.7),y:(Math.floor(i/5)-1)*1.65+.38*Math.cos(i*2.2),h:.62+.73*(.5+.5*Math.sin(i*4.8+1))}));
+function select(i){mode=i;document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',i===j));document.querySelector('#detail').textContent=commands[i][1];draw()}
+commands.forEach(([name],i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(i);document.querySelector('nav').append(b)});
+const motion=document.querySelector('#motion');function label(){motion.textContent=paused?'Resume motion':'Pause motion'}motion.onclick=()=>{paused=!paused;label()};label();
+function elevation(x,y){let z=0;for(const p of peaks){const d=(x-p.x)**2+(y-p.y)**2;z+=p.h*Math.exp(-d*4)}return z*(1+.09*Math.sin(x*7+y*4)+.045*Math.cos(y*13-x*5))}
+const rows=Array.from({length:137},(_,j)=>Array.from({length:245},(_,i)=>{const x=i/244*9-4.5,y=j/136*6-3;return [x,y,elevation(x,y)]}));
+function draw(){const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(devicePixelRatio,2);if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)}ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#151c18';ctx.fillRect(0,0,w,h);
+const s=Math.min(w/10.4,h/3.8),a=.22+.05*Math.sin(time*.12);
+function project(x,y,z){return [w*.5+s*(x*Math.cos(a)-y*Math.sin(a)),h*.58+s*((x*Math.sin(a)+y*Math.cos(a))*.43-z*.89)]}
+ctx.fillStyle='#344238';for(let x=12;x<w;x+=22)for(let y=12;y<h;y+=22)ctx.fillRect(x,y,1,1);
+for(const row of rows){ctx.beginPath();row.forEach(([x,y,z],i)=>{const [u,v]=project(x,y,z);if(i)ctx.lineTo(u,v);else ctx.moveTo(u,v)});ctx.strokeStyle='#74846b';ctx.lineWidth=.56;ctx.stroke();
+ctx.beginPath();for(const [x,y,z] of row){const [u,v]=project(x,y,z);if(z>.22)ctx.lineTo(u,v);else ctx.moveTo(u,v)}ctx.strokeStyle=colors[mode];ctx.lineWidth=.93;ctx.stroke()}
+const points=peaks.map(p=>project(p.x,p.y,elevation(p.x,p.y)));points.forEach(([x,y],i)=>{const [u,v]=points[(i+1)%15],lift=15+Math.abs(u-x)*.12;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo((x+u)/2,(y+v)/2-lift,u,v);ctx.strokeStyle=colors[mode]+'58';ctx.lineWidth=.8;ctx.stroke();const f=(time*(.13+mode*.025)+i*.318)%1;ctx.fillStyle=colors[mode];ctx.fillRect(x+(u-x)*f,y+(v-y)*f-2*f*(1-f)*lift,3,3);ctx.beginPath();ctx.arc(x,y,2.7,0,2*Math.PI);ctx.fill();if(w>650||i%3===0){ctx.font='10px monospace';ctx.fillStyle='#e4e9d5';ctx.fillText('R'+String(i+1).padStart(2,'0'),x+5,y-5)}})}
+function frame(now){if(!paused){time+=Math.min((now-last)/1000,.1);draw()}last=now;requestAnimationFrame(frame)}select(1);new ResizeObserver(draw).observe(canvas);requestAnimationFrame(frame)
+</script></html>
