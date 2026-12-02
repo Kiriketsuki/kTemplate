@@ -10,18 +10,21 @@ Seven of the 15 repos are private. This public page gives only counts and generi
 - Each retrofit passes `--set steLint=ci`. The user decided on 2026-12-02 that the 15 repos keep STE lint in CI (spec P2).
 - A calver repo passes `--set release.scheme=calver`. A semver repo keeps semver.
 - `--template-ref <tag>` names a kTemplate tag that holds this tooling. kTemplate has no tag today (see [Open questions](#open-questions)).
+- Each retrofit passes `--set branching=legacy-action` (spec P7). It renders the maintained kTemplate handler, which starts on the `start` label.
 - PR titles may use `epic` and `saga` (owner decision, 2026-12-02). `task:` titles stay invalid, so a repo renames such PRs.
+- When Actions do not start in a private repo, the child runs `ktemplate check` and the test commands on a kifune boat sandbox. The output goes in the PR body (spec P8).
+- The retrofit keeps the old `release` branches and the usaki `BUMP_TOKEN` secret. Each PR body lists them (spec P9).
 
 The base command, with `<tag>` filled in:
 
 ```bash
 npx --yes github:Kiriketsuki/kTemplate#<tag> init --preset standard --template-ref <tag> \
-  --set steLint=ci --set release.scheme=calver
+  --set steLint=ci --set branching=legacy-action --set release.scheme=calver
 ```
 
 ## Blockers found
 
-1. **Actions often do not start in private repos.** On 2026-12-02, each job in two private repos ended at once. GitHub did not start the job, and its annotation named failed account payments or a spending limit that is too low. The same annotation showed on 2026-11-10 and 2026-11-28, and green runs came in between. So the block comes and goes. It can hit each of the 7 private repos. A retrofit PR there gets green CI only while billing allows it. The 8 public repos run.
+1. **Actions often do not start in private repos.** On 2026-12-02, each job in two private repos ended at once. GitHub did not start the job, and its annotation named failed account payments or a spending limit that is too low. The same annotation showed on 2026-11-10 and 2026-11-28, and green runs came in between. So the block comes and goes. It can hit each of the 7 private repos. When no job starts, the child follows spec P8. It runs the checks on a kifune boat sandbox and puts the output in the PR body. The 8 public repos run.
 2. **Some code reads `VERSION`.** The retrofit deletes `VERSION`. In 2 private repos, a build step reads it, so the build fails without a code change. Two public repos read it too:
 
    | Repo | Reader | Effect when `VERSION` is gone |
@@ -73,7 +76,7 @@ The "First tag" column is the output of `release --dry-run` in a local simulatio
 - Most calver repos have no tag. `release --dry-run` takes the baseline from the last `VERSION` file in git history.
 - Stale or odd tags do not count: dots `v26.03.0.0`, agenKic-orKistrator `v26.03.1.0` (zero-padded), chrysaki-claude `v2.1.0` (semver, from before calver) and seeKi `v26.5.1.0n260424gf676446`. The calver baseline skips them.
 - Three private repos use semver already. They need no scheme flag.
-- usaki, seeKi and 2 private repos have a `release` branch from the old flow. The retrofit leaves it. Delete it only with the owner's approval.
+- usaki, seeKi and 2 private repos have a `release` branch from the old flow. The retrofit keeps it, and the PR body lists it (spec P9).
 
 ## Legacy files: public repos
 
@@ -133,10 +136,7 @@ Six of the 7 private repos run tests in CI today. Each keeps its test workflows,
 
 Each repo runs the old `issue-branch-handler.yml`, and it ran green in the last weeks. It makes the branch when an issue gets a type label. None of the 15 repos has the `start` label or the `BRANCH_BASE` variable.
 
-- `standard` sets `branching: local`. The retrofit then deletes the old handler, and `ktemplate branch <issue> --push` makes the branch.
-- `branching: legacy-action` keeps a server handler. The kTemplate handler starts only on the `start` label, so the label flow changes anyway.
-
-The recommendation is `local`. The owner takes the choice to the user (see [Open questions](#open-questions)).
+The user chose `branching: legacy-action` on 2026-12-02 (spec P7). The retrofit deletes the old handler copy. `init` then writes the maintained kTemplate handler and its sanitize action. The child makes the `start` label. After the retrofit, a person adds `start` to an issue to get its branch, as well as the type label. A simulation on a copy of ralph-loop rendered both files, and `check` and `actionlint` passed.
 
 ## PR title check
 
@@ -165,7 +165,7 @@ Calver. No `release.yml`. Releases up to `Release 26.03.0.0` exist from before. 
 
 ### usaki
 
-Calver. Its `version-bump.yml` has failed on each run since 2026-10-26 with a 403 on push. The retrofit removes that failure. Change the ruleset first (see Required checks). The `BUMP_TOKEN` secret and the `release` branch stay until the owner removes them.
+Calver. Its `version-bump.yml` has failed on each run since 2026-10-26 with a 403 on push. The retrofit removes that failure. Change the ruleset first (see Required checks). The retrofit keeps the `BUMP_TOKEN` secret and the `release` branch, and its PR body lists them (spec P9).
 
 ### agenKic-orKistrator
 
@@ -193,7 +193,7 @@ The owner proposed kinopy first and skiss second. The kinopy repo is semver and 
 ## Open questions
 
 1. **kTemplate tag.** `templateRef` must be a tag of the form `vX.Y.Z`. The owner cuts `v0.1.0` after this PR merges.
-2. **Billing.** Private repo jobs often do not start. The owner takes this to the user.
-3. **Branching.** `local` (recommended) or `legacy-action` for the 15 repos. The owner takes this to the user.
+2. **Billing.** Resolved on 2026-12-02 (spec P8): boat sandbox evidence in the PR body, then an independent review.
+3. **Branching.** Resolved on 2026-12-02 (spec P7): `legacy-action`.
 4. **PR title types.** Resolved on 2026-12-02: `epic` and `saga` are valid. Each repo renames its `task:` titles.
-5. **Old outside state.** The old `release` branches and the usaki `BUMP_TOKEN` secret. The owner takes this to the user.
+5. **Old outside state.** Resolved on 2026-12-02 (spec P9): keep them, and list them in each PR body.

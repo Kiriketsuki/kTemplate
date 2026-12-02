@@ -186,18 +186,18 @@ On 2026-12-02 the user decided to retrofit all 15 repos on the old CI now. The p
 1. Move the tests that CI runs today into the new layout. Pick one form for each test job:
    - A job that needs only the runner image goes into `ci.run`. The `checks` job runs the list in one runner and joins the items with `&&`.
    - Some jobs stay a repo workflow. These need a `services:` block, a matrix, `sudo apt-get`, a `uses:` setup step or `continue-on-error`. kTemplate now owns `ci.yml`, so rename the old file to `ci-<stack>.yml`, for example `ci-go.yml`. Keep the job ids, so the check names stay the same.
-2. Delete the legacy files that the repo row lists. The full set is `VERSION`, `version-bump.yml`, `manual-version-bump.yml`, `version-validation.yml`, `release.yml`, `ste-lint.yml`, `docker-publish.yml`, `publish-npm.yml`, `deploy-docs.yml`, `scripts/version-package.mjs` and `cliff.toml`. Also delete `issue-branch-handler.yml` and `.github/actions/sanitize-branch-name/`, unless the repo row keeps `branching: legacy-action`. `init` writes a new `cliff.toml` with the `tag_pattern` of the scheme.
+2. Delete the legacy files that the repo row lists. The full set is `VERSION`, `version-bump.yml`, `manual-version-bump.yml`, `version-validation.yml`, `release.yml`, `ste-lint.yml`, `docker-publish.yml`, `publish-npm.yml`, `deploy-docs.yml`, `scripts/version-package.mjs` and `cliff.toml`. Also delete the old `issue-branch-handler.yml` and `.github/actions/sanitize-branch-name/`. `init` writes the kTemplate copies of both, and a new `cliff.toml` with the `tag_pattern` of the scheme.
 3. Commit the deletions. `release --dry-run` reads the old `VERSION` value from git history, so the version line survives.
-4. Run `init` with `--dry-run` first. A calver repo passes `--set release.scheme=calver`. Every retrofit passes `--set steLint=ci`, because the user decided that the 15 repos keep STE lint in CI (spec P2).
+4. Run `init` with `--dry-run` first. A calver repo passes `--set release.scheme=calver`. Every retrofit passes `--set steLint=ci` (spec P2) and `--set branching=legacy-action` (spec P7).
 
    ```bash
    npx --yes github:Kiriketsuki/kTemplate#<tag> init --preset standard --template-ref <tag> \
-     --set steLint=ci --set release.scheme=calver \
+     --set steLint=ci --set branching=legacy-action --set release.scheme=calver \
      --set 'ci.run=["npm ci","npm test"]' --dry-run
    ```
 
 5. Read the plan. Each line is `write`, `keep` or `refuse`. A `refuse` line names a path that still exists. Delete or rename that path. Run the dry run again. Do not pass `--force`, because it overwrites every refused owned file.
-6. Run the same command without `--dry-run`.
+6. Run the same command without `--dry-run`. Then make the `start` label, which the kTemplate handler needs: `gh label create start --color fbca04 --description "Starts the issue branch handler"`.
 7. Run the local checks:
 
    ```bash
@@ -208,7 +208,8 @@ On 2026-12-02 the user decided to retrofit all 15 repos on the old CI now. The p
 
    `release --dry-run` must name the old `VERSION` value as the baseline. Run `actionlint` with `shellcheck` on PATH, as the `checks` job does. Without it, `actionlint` skips the `run:` blocks and misses the findings that fail CI.
 8. Change the required checks before the PR merges. A ruleset that requires a removed job, for example `validate-version`, blocks every PR. Require `checks / checks` instead. If the repo required its old STE check, require `ste-lint / ste-lint` too.
-9. Open the PR. Its title must pass the new title check. The new `checks` and `ste-lint` jobs run on the PR itself.
+9. Open the PR. Its title must pass the new title check. The new `checks` and `ste-lint` jobs run on the PR itself. List the old outside state in the PR body: each old `release` branch, and the usaki `BUMP_TOKEN` secret. The retrofit keeps them, and nobody deletes them (spec P9).
+   - Sometimes GitHub does not start Actions jobs in a private repo, because of billing. Then run `ktemplate check` and the test commands of the repo on a kifune boat sandbox. Put the output in the PR body. The owner merges on that evidence plus an independent review (spec P8).
 10. After the merge, run `release --dry-run` on `main`. The owner pushes the tag that it prints. Check that the `Release` run is green.
 
 ### What init does with each old workflow
@@ -219,7 +220,7 @@ On 2026-12-02 the user decided to retrofit all 15 repos on the old CI now. The p
 | `.github/workflows/release.yml` | refuses | overwrites it |
 | `cliff.toml` | refuses when it differs from the seed | keeps the repo file and adopts it |
 | `.github/workflows/ste-lint.yml` | refuses with `steLint=ci`, ignores it with `steLint=off` | overwrites it |
-| `.github/workflows/issue-branch-handler.yml` and the sanitize action | refuse with `branching: legacy-action`, ignored with `local` | overwrites them |
+| `.github/workflows/issue-branch-handler.yml` and the sanitize action | refuses with `branching: legacy-action`, ignores them with `local` | overwrites them |
 | `hierarchy.json` in the v0 sKiss shape | converts it (D8) | converts it |
 | Every other workflow | ignores it | ignores it |
 
@@ -227,9 +228,11 @@ On 2026-12-02 the user decided to retrofit all 15 repos on the old CI now. The p
 
 ### Branching
 
-`standard` sets `branching: local`. Then `ktemplate branch <issue> --push` makes the issue branch on the machine. No server handler runs. `branching: legacy-action` keeps a server handler, but the kTemplate handler starts only on the `start` label. The old handler of the 15 repos starts on a type label alone.
+The 15 retrofitted repos use `branching: legacy-action` (spec P7). This value renders the maintained kTemplate handler from `.github/ci-templates/issue-branch-handler.yml`. It is not one of the old copies in the 15 repos. The kTemplate handler starts when an issue gets the `start` label. The old copies started on a type label alone, so the label flow changes. See [Legacy issue branch handler](#legacy-issue-branch-handler).
 
-The legacy workflows get no fixes after 2027-03-01. This covers the calendar version workflows and the old copies of the branch handler.
+A new repo keeps the `standard` value `local`. There `ktemplate branch <issue> --push` makes the issue branch on the machine, and no server handler runs.
+
+The old calendar version workflows and the old copies of the branch handler get no fixes after 2027-03-01. The kTemplate handler stays maintained.
 
 ## PR titles
 
