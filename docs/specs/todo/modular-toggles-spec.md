@@ -424,6 +424,7 @@ Each rule is a check in `ktemplate check`. A failure exits 1 and names the path.
 {
   "v": 1,
   "templateRef": "v0.1.0",
+  "modules": ["branching=legacy-action", "hierarchy", "release"],
   "files": {
     ".github/workflows/ci.yml": { "module": "ci", "class": "owned", "sha256": "..." },
     ".githooks/pre-push": { "module": "core", "class": "owned", "blocks": ["steLint", "harness.testSizes.small"] },
@@ -431,6 +432,8 @@ Each rule is a check in `ktemplate check`. A failure exits 1 and names the path.
   }
 }
 ```
+
+The ledger `modules` list is not the list of enabled modules. It names each enabled module that can leave outside state behind: a tag, a label, a repo variable, a branch, a package or a schedule. The `OUTSIDE` table in `scripts/lib/modules.mjs` defines that set. `sync` compares the list with the manifest. For each module that left the list, it prints one `remote` line with the command that removes the outside state (D7, Z4). The modules `ci` and `steLint` write only files, so they never appear in `modules`. Their files appear in `files`, each under its own `module` value. A reader that needs the enabled modules reads `ktemplate.json`, not the ledger.
 
 ### Drift states
 

@@ -1,9 +1,11 @@
 name: Release
 
-# Release module. scripts/ci-modules.sh installs this caller. A person pushes
-# a semver tag vX.Y.Z on main with scripts/release-tag.sh, and this run makes
-# the GitHub Release. Set the repo variable MOVE_MAJOR_TAG to true to keep a
-# moving vX tag for callers that pin @vX.
+# Release module. ktemplate init and ktemplate sync install this caller. A
+# person pushes a semver tag vX.Y.Z on main, and this run makes the GitHub
+# Release. To see the next tag, run:
+#   npx github:Kiriketsuki/kTemplate#<ref> release --dry-run
+# Set the repo variable MOVE_MAJOR_TAG to true to keep a moving vX tag for
+# callers that pin @vX.
 
 on:
     push:

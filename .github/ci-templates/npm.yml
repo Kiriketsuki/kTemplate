@@ -1,7 +1,8 @@
 name: npm Publish
 
-# npm module (opt-in). scripts/ci-modules.sh installs this caller. A semver
-# tag push publishes the package to GitHub Packages at the tag version.
+# npm module (opt-in). ktemplate init and ktemplate sync install this caller.
+# A semver tag push publishes the package to GitHub Packages at the tag
+# version.
 
 on:
     push:

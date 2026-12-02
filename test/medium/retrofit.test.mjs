@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { cli, commitAll, gitOk, initRepo, readJson, removeDir, tempDir, writeFiles } from '../helpers/repo.mjs'
+import { ROOT, cli, commitAll, gitOk, initRepo, readJson, removeDir, tempDir, writeFiles } from '../helpers/repo.mjs'
 
 const made = []
 after(() => made.forEach(removeDir))
@@ -22,6 +22,34 @@ function legacyRepo(version) {
 
 const release = (dir, today) => cli(dir, ['release', '--dry-run'], { KTEMPLATE_TODAY: today })
 const read = (dir, rel) => readFileSync(join(dir, rel), 'utf8')
+
+test('the ledger modules list names only modules with outside state', () => {
+  const dir = legacyRepo('26.0.2.5')
+  const r = cli(dir, ['init', '--preset', 'standard', '--set', 'steLint=ci', '--set', 'branching=legacy-action'])
+  assert.equal(r.code, 0, r.out)
+  const ledger = readJson(dir, '.ktemplate/lock.json')
+  // ci and steLint write files only, so the OUTSIDE table has no entry for them.
+  assert.deepEqual(ledger.modules, ['branching=legacy-action', 'hierarchy', 'release'])
+  assert.equal(ledger.files['.github/workflows/ste-lint.yml'].module, 'steLint')
+  assert.equal(ledger.files['.github/workflows/ci.yml'].module, 'ci')
+})
+
+test('init without --template-ref pins the callers to the package version', () => {
+  const dir = legacyRepo('26.0.2.5')
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+  const r = cli(dir, ['init', '--preset', 'standard'])
+  assert.equal(r.code, 0, r.out)
+  assert.equal(readJson(dir, 'ktemplate.json').templateRef, `v${version}`)
+  assert.equal(readJson(dir, '.ktemplate/lock.json').templateRef, `v${version}`)
+  assert.ok(read(dir, '.github/workflows/ci.yml').includes(`/reusable-checks.yml@v${version}\n`))
+})
+
+test('init --template-ref overrides the package version', () => {
+  const dir = legacyRepo('26.0.2.5')
+  const r = cli(dir, ['init', '--preset', 'standard', '--template-ref', 'v9.8.7'])
+  assert.equal(r.code, 0, r.out)
+  assert.equal(readJson(dir, 'ktemplate.json').templateRef, 'v9.8.7')
+})
 
 test('init --set keeps STE lint in CI and the calver scheme', () => {
   const dir = legacyRepo('26.0.2.5')
@@ -94,6 +122,24 @@ test('a calver repo gets a cliff.toml that reads calver tags', () => {
   const part = String.raw`(0|[1-9][0-9]*)`
   assert.ok(cliff.includes(String.raw`tag_pattern = '^v[0-9]{2}\.${part}\.${part}\.${part}[a-z]*$'`))
   assert.doesNotMatch(cliff, /\(-\[0-9A-Za-z\.-\]\+\)\?\$'/)
+})
+
+test('cliff.toml gives a calver repo no semver initial_tag, and no repo names a script it lacks', () => {
+  const calver = legacyRepo('26.0.2.5')
+  assert.equal(cli(calver, ['init', '--preset', 'standard', '--set', 'release.scheme=calver']).code, 0)
+  const semver = legacyRepo('26.0.2.5')
+  assert.equal(cli(semver, ['init', '--preset', 'standard']).code, 0)
+  const calverCliff = read(calver, 'cliff.toml')
+  const semverCliff = read(semver, 'cliff.toml')
+  assert.doesNotMatch(calverCliff, /^initial_tag/m, 'a calver repo has no semver first tag')
+  assert.match(calverCliff, /^\[bump\]$/m)
+  assert.match(semverCliff, /^initial_tag = "v0\.1\.0"$/m)
+  for (const [name, text] of [['calver', calverCliff], ['semver', semverCliff]]) {
+    assert.ok(!text.includes('scripts/release-tag.sh'), `${name}: no scripts/release-tag.sh`)
+    assert.ok(!text.includes('scripts/ci-modules.sh'), `${name}: no scripts/ci-modules.sh`)
+    assert.ok(text.includes('npx github:Kiriketsuki/kTemplate#<ref> release --dry-run'), `${name}: names the ktemplate command`)
+  }
+  assert.equal(cli(calver, ['check', '--only', 'drift']).code, 0)
 })
 
 test('--set on any command other than init exits 2 with a clear message', () => {

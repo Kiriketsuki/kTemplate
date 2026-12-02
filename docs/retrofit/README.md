@@ -12,7 +12,7 @@ Seven of the 15 repos are private. This public page gives only counts and generi
 - `--template-ref <tag>` names a kTemplate tag that holds this tooling. kTemplate has no tag today (see [Open questions](#open-questions)).
 - Each retrofit passes `--set branching=legacy-action` (spec P7). It renders the maintained kTemplate handler, which starts on the `start` label.
 - PR titles may use `epic` and `saga` (owner decision, 2026-12-02). `task:` titles stay invalid, so a repo renames such PRs.
-- When Actions do not start in a private repo, the child runs `ktemplate check` and the test commands on a kifune boat sandbox. The output goes in the PR body (spec P8).
+- When Actions do not start in a private repo, the child runs `ktemplate check --remote` and the test commands on a kifune boat sandbox. The output goes in the PR body (spec P8).
 - The retrofit keeps the old `release` branches and the usaki `BUMP_TOKEN` secret. Each PR body lists them (spec P9).
 
 The base command, with `<tag>` filled in:

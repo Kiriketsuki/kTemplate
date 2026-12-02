@@ -12,14 +12,13 @@ import { join, resolve } from 'node:path'
 import { makeBranch } from './lib/branch.mjs'
 import { GROUPS, loadManifest, runCheck } from './lib/check.mjs'
 import { convertV0, isV0, validateHierarchy } from './lib/hierarchy.mjs'
-import { MANIFEST_FILE, ManifestError, PRESET_NAMES, canonical, getAt, nodeAt, presetManifest, serialize, toggle, validate } from './lib/manifest.mjs'
+import { MANIFEST_FILE, ManifestError, PACKAGE_VERSION, PRESET_NAMES, canonical, getAt, nodeAt, presetManifest, serialize, toggle, validate } from './lib/manifest.mjs'
 import { AGENT_BLOCKS, CATALOG, FILES, HOOK_BLOCKS, OUTSIDE } from './lib/modules.mjs'
 import { sweep } from './lib/sweep.mjs'
 import { apply, plan } from './lib/sync.mjs'
 import { planRelease } from './lib/release.mjs'
 import { runSize } from './lib/testrun.mjs'
 
-const VERSION = '0.1.0'
 const HELP = `Usage: ktemplate <command> [options]
 
 Commands:
@@ -194,7 +193,7 @@ function cmdExplain(target, [module]) {
 async function main(argv) {
   const { positional, options } = parseArgs(argv)
   const [command, ...rest] = positional
-  if (options.version) return { code: 0, lines: [VERSION] }
+  if (options.version) return { code: 0, lines: [PACKAGE_VERSION] }
   if (command === undefined || command === 'help' || options.help) return { code: command === undefined && !options.help ? 2 : 0, lines: [HELP] }
   if (options.set.length > 0 && command !== 'init') {
     throw new UsageError(`--set works with init only. To change one value after init, run: ktemplate toggle <path> <value>`)

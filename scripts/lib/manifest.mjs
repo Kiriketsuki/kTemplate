@@ -3,8 +3,17 @@
 // Contract: docs/specs/todo/modular-toggles-spec.md, sections Manifest,
 // Presets and Validation.
 
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 export const MANIFEST_FILE = 'ktemplate.json'
-export const DEFAULT_TEMPLATE_REF = 'v0.1.0'
+
+// The default templateRef is the tag of the running package. The owner tags a
+// release with the version of package.json, so init needs no --template-ref.
+const PACKAGE_JSON = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json')
+export const PACKAGE_VERSION = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8')).version
+export const DEFAULT_TEMPLATE_REF = `v${PACKAGE_VERSION}`
 export const PRESET_NAMES = Object.freeze(['minimal', 'standard', 'agentic'])
 
 const setting = (def, type, values) => Object.freeze({ def, type, values })

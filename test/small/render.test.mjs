@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { compose, cutBlocks, seedHash } from '../../scripts/lib/blocks.mjs'
 import { branchName, levelOf, parseBranchOff, pickBase, slugify } from '../../scripts/lib/branch.mjs'
-import { presetManifest, toggle } from '../../scripts/lib/manifest.mjs'
+import { DEFAULT_TEMPLATE_REF, presetManifest, toggle } from '../../scripts/lib/manifest.mjs'
 import { CATALOG, FILES, makeContext } from '../../scripts/lib/modules.mjs'
 import { SMALL_CAP_MS, smallBudgetMs } from '../../scripts/lib/testrun.mjs'
 import { deadStepProblems, jobsOf, renderCaller } from '../../scripts/lib/workflows.mjs'
@@ -48,7 +48,7 @@ const CALLERS = ['ci', 'release', 'ste-lint', 'docker', 'npm', 'visual-explainer
 test('a caller pins kTemplate at templateRef, and kTemplate itself calls its own library', () => {
   const m = presetManifest('agentic')
   const pinned = caller('ci', m)
-  assert.match(pinned, /uses: Kiriketsuki\/kTemplate\/\.github\/workflows\/reusable-checks\.yml@v0\.1\.0$/m)
+  assert.ok(pinned.includes(`uses: Kiriketsuki/kTemplate/.github/workflows/reusable-checks.yml@${DEFAULT_TEMPLATE_REF}\n`))
   assert.doesNotMatch(pinned, /KTEMPLATE_REF/)
   assert.match(caller('ci', m, true), /uses: \.\/\.github\/workflows\/reusable-checks\.yml$/m)
   assert.deepEqual(jobsOf(pinned), ['checks'])
@@ -91,4 +91,12 @@ test('the base follows R8: Branch off, then the nearest ancestor branch, then ma
   const exists = (b) => b === 'epic/2-y'
   assert.equal(pickBase(['feature/9-gone', 'epic/2-y'], exists), 'epic/2-y')
   assert.equal(pickBase([null, null], exists), 'main')
+})
+
+test('no caller template names a script that a child repo lacks', () => {
+  for (const name of CALLERS) {
+    const text = caller(name, presetManifest('agentic'))
+    assert.ok(!text.includes('scripts/ci-modules.sh'), `${name}: scripts/ci-modules.sh`)
+    assert.ok(!text.includes('scripts/release-tag.sh'), `${name}: scripts/release-tag.sh`)
+  }
 })

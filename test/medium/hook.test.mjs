@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { DEFAULT_TEMPLATE_REF } from '../../scripts/lib/manifest.mjs'
 import { git, gitOk, presetRepo, removeDir, tempDir } from '../helpers/repo.mjs'
 
 const made = []
@@ -50,7 +51,7 @@ test('E10: with an empty npm cache and no network, the hook exits 1 and prints t
     npm_config_offline: 'true',
   })
   assert.notEqual(push.code, 0)
-  assert.match(push.out, /not in the npm cache\. Run: npx --yes github:Kiriketsuki\/kTemplate#v0\.1\.0 sync/)
+  assert.ok(push.out.includes(`not in the npm cache. Run: npx --yes github:Kiriketsuki/kTemplate#${DEFAULT_TEMPLATE_REF} sync`), push.out)
 })
 
 // E13: the branch guard through a real git push. The Small slot runs first in

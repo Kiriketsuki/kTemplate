@@ -96,6 +96,7 @@ tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 sort_commits = "newest"
 
 [bump]
-# scripts/release-tag.sh --auto reads the next version from git-cliff. The
-# first release of a repo with no semver tag is v0.1.0.
+# git-cliff reads the next semver version from the commits. To see the tag to
+# push, run: npx github:Kiriketsuki/kTemplate#<ref> release --dry-run
+# The first release of a repo with no semver tag is v0.1.0.
 initial_tag = "v0.1.0"
