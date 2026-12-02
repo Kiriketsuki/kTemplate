@@ -17,7 +17,7 @@ const group = (children) => Object.freeze({ kind: 'group', children })
 // value, so the harness defaults are the agentic values (spec, Toggle forms).
 export const TREE = Object.freeze({
   ci: object(true, { run: setting([], 'string[]'), runsOn: setting('ubuntu-latest', 'string') }),
-  release: bool(true),
+  release: object(true, { scheme: setting('semver', 'enum', ['semver', 'calver']) }),
   branching: choice(['local', 'legacy-action', 'off'], 'local', 'local'),
   hierarchy: object(true, { skin: setting('legacy', 'enum', ['legacy', 'industry']) }),
   harness: object(true, {}, {
@@ -182,7 +182,7 @@ export function toggle(manifest, path, value) {
     if (node.type === 'enum' && !node.values.includes(value)) {
       throw new ManifestError([`V1 ${path} must be one of: ${node.values.join(', ')}.`])
     }
-    return canonical(setAt(manifest, path, value))
+    return canonical(setAt(manifest, path, coerceSetting(node, path, value)))
   }
   if (node.kind === 'group') throw new ManifestError([`V1 "${path}" is a group. Toggle one of its members.`])
   if (node.kind === 'object') {
@@ -200,6 +200,24 @@ export function toggle(manifest, path, value) {
   }
   if (!node.values.includes(value)) throw new ManifestError([`V1 "${path}" takes: on, ${node.values.join(', ')}.`])
   return canonical(setAt(manifest, path, value))
+}
+
+// A setting value from the command line arrives as text. This turns it into
+// the type of the setting, so "toggle ci.run" stores a list and not a string.
+// A list takes a JSON array, or one item as plain text.
+export function coerceSetting(node, path, value) {
+  if (typeof value !== 'string') return value
+  if (node.type === 'string[]') {
+    if (!value.trimStart().startsWith('[')) return [value]
+    try {
+      return JSON.parse(value)
+    } catch {
+      throw new ManifestError([`V1 ${path} takes a JSON array of strings, for example ["npm ci","npm test"].`])
+    }
+  }
+  if (node.type === 'integer' || node.type === 'number') return /^\d+(\.\d+)?$/.test(value) ? Number(value) : value
+  if (node.type === 'boolean') return value === 'true' ? true : value === 'false' ? false : value
+  return value
 }
 
 // V1: the manifest matches the schema. Returns error lines.

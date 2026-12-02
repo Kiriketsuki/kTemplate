@@ -58,7 +58,9 @@ echo "       timing: offline branch command ${elapsed} ms"
 assert_ok "feature: 'feat: Add the release module' passes the title check" title_check "$work" "feat: Add the release module"
 assert_ok "feature: a scoped title passes" title_check "$work" "feat(release): Add the release module"
 assert_fails "feature: 'feature: x' fails the title check" title_check "$work" "feature: Add the release module"
-assert_fails "feature: 'epic: x' fails, because the spec drops the epic type" title_check "$work" "epic: Big thing"
+assert_ok "feature: 'epic: x' passes, because the owner allows epic and saga" title_check "$work" "epic: Big thing"
+assert_ok "feature: 'saga: x' passes" title_check "$work" "saga: Long arc"
+assert_fails "feature: 'task: x' fails the title check" title_check "$work" "task: Small thing"
 assert_fails "feature: a title with no description fails" title_check "$work" "feat: "
 
 (cd "$work" && node "$CLI" branch 41 --type feature --title "Add the release module" >/dev/null 2>&1)
@@ -119,6 +121,19 @@ assert_eq "release step: v0.1.0 passes and is not a prerelease" \
 	git tag -a v9.9.9 -m side && git switch --quiet main)
 assert_fails "release step: a tag off main fails" tag_step "$clone" v9.9.9
 assert_fails "release step: a non-semver tag fails" tag_step "$clone" v1.2
+
+# The calver scheme of a retrofitted repo (issue #27).
+calver_step() {
+	local out
+	out=$(mktemp_dir)/out
+	(cd "$1" && GITHUB_REF_NAME="$2" TAG_INPUT="" MAIN_BRANCH=main SCHEME=calver GITHUB_OUTPUT="$out" bash -e "$TAG_STEP") >/dev/null 2>&1 || return 1
+	cat "$out"
+}
+(cd "$clone" && git tag -a v26.0.15.13 -m calver && git tag -a v26.0.15.13a -m hotfix)
+out=$(calver_step "$clone" v26.0.15.13a) || out="step failed"
+assert_eq "release step: a calver hotfix tag passes and is not a prerelease" \
+	"tag=v26.0.15.13a|major=v26|prerelease=false" "$(printf '%s' "$out" | tr '\n' '|' | sed 's/|$//')"
+assert_fails "release step: a semver tag fails the calver scheme" calver_step "$clone" v0.1.0
 
 # Branch name step (issue #24). The step and isValidRemoteRef must give the same
 # verdict on every fixture name. The step runs in enforce mode, so its exit code

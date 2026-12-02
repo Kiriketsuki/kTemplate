@@ -84,7 +84,7 @@ This section keeps four kinds of decision apart. Only the first two hold enginee
 |:---|:---------|:---------|
 | S1 | Ban the `detect` job pattern. A module that is off renders no workflow and no job | `.github/workflows/docker-publish.yml:12-43` starts a job on every `v*` tag push to learn that the job has nothing to do |
 | S2 | Remove the version bot and the `VERSION` file. A `v*` tag on `main` is the only version source | 5 of 19 `main` commits are bot bumps. Parallel worktrees then rebase on each bump |
-| S3 | Versions are semver. A milestone names a release | brief D7. tutki made the same move in its PR #4 |
+| S3 | A new repo uses semver. A repo that already has calendar versions keeps them with `release.scheme: calver` (P3). A milestone names a release | brief D7. tutki made the same move in its PR #4. User decision, 2026-12-02 |
 | S4 | The canonical level ids are the nine ids of the hierarchy spec | brief D2 and D15, hierarchy spec R1 |
 | S5 | The sKiss `hierarchy.json` is an earlier shape of the same data. kTemplate owns the canonical file | The sKiss file says "kTemplate will own this file later" (`Kiriketsuki/skiss` `hierarchy.json`) |
 | S6 | A KIMemory event names a repo by its git top-level name only. The data lives in a separate private repo | `Kiriketsuki/agenKic-hub` `tools/sim/README.md`, branch `feature/63-feature-add-the-sim-cli-and-hook-for-a-shared-kimemory-store` |
@@ -134,10 +134,13 @@ These are product calls. The owner settled each one on 2026-12-01.
 | ID | Question | Decision |
 |:---|:---------|:---------|
 | P1 | Which preset does a new personal repo get? | `standard`. A repo gets `agentic` only by explicit choice |
-| P2 | Does `standard` turn on `steLint`, and where? | `off`. A public user has no kilint install. A personal repo can set `local` or `ci` |
-| P3 | Which older repos migrate, and by when? | Each repo migrates when next touched. `legacy-action` and the calendar version workflows get no fixes after 2027-03-01 |
+| P2 | Does `standard` turn on `steLint`, and where? | `off` for a new repo. A public user has no kilint install. A personal repo can set `local` or `ci`. User decision, 2026-12-02: the 15 retrofitted repos keep STE lint on. Their retrofit runs `init --preset standard --set steLint=ci`, so CI keeps the check that `ste-lint.yml` runs today |
+| P3 | Which older repos migrate, and by when? | Replaced by a user decision, 2026-12-02. All 15 repos on the old CI migrate now: `init --preset standard` plus the modules that each repo uses. A repo with calendar versions keeps them (`release.scheme: calver`). Semver is the default for new repos only. The procedure is in the CI/CD guide, section "Migrate an older repo". The per-repo map is in `docs/retrofit/`. The calendar version workflows and the old copies of the branch handler get no fixes after 2027-03-01. The kTemplate `legacy-action` handler stays maintained (P7) |
 | P4 | What may an `Owner:` thread do without the owner? | Merge a green PR that has an independent review. Push a release tag. Run `--prune-remote`. It never turns `harness.fitness` off in kTemplate |
 | P5 | Which tag starts semver for kTemplate itself? | `v0.1.0` |
+| P7 | Which `branching` value do the 15 retrofitted repos use? | User decision, 2026-12-02: `legacy-action`. Each retrofit passes `--set branching=legacy-action`. The value renders the maintained kTemplate handler, which starts on the `start` label. It replaces the old copies, which start on a type label alone. `standard` keeps `local` for new repos |
+| P8 | How does a retrofit PR in a private repo pass when Actions do not start there? | User decision, 2026-12-02: the retrofit child runs `ktemplate check` and the test commands of the repo on a kifune boat sandbox. It puts the output in the PR body. The owner merges on that evidence plus an independent review |
+| P9 | What happens to the outside state of the old flow? | User decision, 2026-12-02: the retrofit keeps the old `release` branches and the usaki `BUMP_TOKEN` secret. Each retrofit PR lists them in its body. Nobody deletes them |
 | P6 | Does the owner rewrite the public git history to drop the old leaks? | Yes. The rewrite drops the employer name and the home path that commit `7018bc3` added. The repo has 0 forks and 0 stars. The rewrite runs after the build and research threads finish, and before any PR opens (T12) |
 
 ---
@@ -170,7 +173,7 @@ These are product calls. The owner settled each one on 2026-12-01.
   "templateRef": "v0.1.0",
   "modules": {
     "ci": { "enabled": true, "run": ["npm ci", "npm test"], "runsOn": "ubuntu-latest" },
-    "release": true,
+    "release": { "enabled": true, "scheme": "semver" },
     "branching": "local",
     "hierarchy": { "enabled": true, "skin": "legacy" },
     "harness": {
@@ -236,7 +239,7 @@ The manifest holds no secret, no machine path, no user name and no email. The re
 | Module | Values | Repo files | Outside state | Requires |
 |:-------|:-------|:-----------|:--------------|:---------|
 | `ci` | `false`, object | owned `.github/workflows/ci.yml` | none | none |
-| `release` | bool | owned `.github/workflows/release.yml`, seeded `cliff.toml` | tags and releases | none |
+| `release` | bool or object with `scheme`: `semver` (default) or `calver` | owned `.github/workflows/release.yml`, seeded `cliff.toml` | tags and releases | none |
 | `branching` | `local`, `legacy-action`, `off` | `legacy-action`: owned `.github/workflows/issue-branch-handler.yml`, owned `.github/actions/sanitize-branch-name/action.yml` | `legacy-action`: `start` label, `BRANCH_BASE` variable | none |
 | `hierarchy` | object | owned `hierarchy.json`, owned `.github/ISSUE_TEMPLATE/*.yml`, owned `.github/PULL_REQUEST_TEMPLATE.md` | type labels | none |
 | `harness` | `false`, object | see [Harness](#harness) | see [Harness](#harness) | none |
@@ -263,9 +266,11 @@ The core set is the same in every repo: `ktemplate.json` and `.ktemplate/lock.js
 
 ### release
 
-- The owner or the `Owner:` thread pushes a tag `vX.Y.Z` on a commit that `main` holds (P4). `release.yml` runs on that tag push only.
-- The reusable release workflow checks that `main` holds the commit. Then it runs git-cliff for the notes and creates the GitHub release.
-- `ktemplate release --dry-run` prints `git cliff --bumped-version` and the tag command. It pushes nothing.
+- The owner or the `Owner:` thread pushes a tag on a commit that `main` holds (P4). `release.yml` runs on that tag push only.
+- `release.scheme` sets the tag form. `semver` takes `vX.Y.Z[-pre]`. `calver` takes `vYY.MAJOR.MINOR.PATCH[suffix]`, the form of the old `version-bump.yml`. The rendered `release.yml`, `docker.yml` and `npm.yml` callers carry the tag filters of the scheme and pass `scheme` to their reusable workflows. The seeded `cliff.toml` carries the `tag_pattern` of the scheme.
+- The reusable release workflow checks the tag form and that `main` holds the commit. Then it runs git-cliff for the notes and creates the GitHub release. A calver suffix is a full release, not a prerelease, and a calver release never moves a major tag.
+- `ktemplate release --dry-run` prints the next version and the tag command. It pushes nothing. It computes the version itself, because git-cliff cannot bump a four-part version. The baseline is the higher of the latest tag of the scheme and the last `VERSION` file in git history. So a retrofitted repo continues its version line after the retrofit removes `VERSION`. `epic`, `saga`, `type!:` and a `BREAKING CHANGE:` footer bump major. `feat` bumps minor. `hotfix` adds a calver suffix (`a`, `b`, ..., `aa`). Any other Conventional type bumps patch. In a new year, calver starts at `YY.0.0.0`. `KTEMPLATE_TODAY` sets the date for tests.
+- An npm version must be semver. The npm module maps a calver tag `vYY.MAJOR.MINOR.PATCH[suffix]` to `MAJOR.MINOR.PATCH-20YY[.suffix]`, the mapping of the old calver repos. The docker module tags a calver image `YY.MAJOR.MINOR.PATCH[suffix]`, `YY.MAJOR.MINOR` and `latest`.
 - Sometimes an open GitHub Milestone has the tag as its title. With `hierarchy` on, the release then takes the milestone name and closes the milestone (hierarchy spec R11).
 
 ### branching
@@ -453,12 +458,12 @@ Each rule is a check in `ktemplate check`. A failure exits 1 and names the path.
 
 | Command | Effect |
 |:--------|:-------|
-| `init --preset <name> [--enable <module>]... [--disable <module>]... [--dry-run]` | Writes `ktemplate.json` from the preset with the changes, then runs `sync`. A repo with a v0 `hierarchy.json` gets the D8 conversion. An existing manifest stops `init` with exit 2 |
+| `init --preset <name> [--enable <module>]... [--disable <module>]... [--set <path>=<value>]... [--template-ref <tag>] [--force] [--dry-run]` | Writes `ktemplate.json` from the preset with the changes, then runs `sync`. `--set` takes any value that `toggle` takes, for example `steLint=ci`, `release.scheme=calver` or `ci.run=["npm ci","npm test"]`. A repo with a v0 `hierarchy.json` gets the D8 conversion. An existing manifest stops `init` with exit 2 |
 | `toggle <module> on\|off\|<value> [--force] [--dry-run]` | Sets one module as [Toggle forms](#toggle-forms) says, then runs `sync`. It never changes `preset` |
 | `sync [--dry-run] [--force] [--remote] [--prune-remote]` | Makes the tree match the manifest. A second run prints `no changes` |
 | `check [--remote] [--json]` | Writes nothing. Runs V1 to V9, F1 to F7 where on, and Z1 to Z4 |
 | `branch <issue> [--worktree <path>]` | Makes the branch for an issue under `branching: local` |
-| `release --dry-run` | Prints the next version and the tag command |
+| `release --dry-run` | Prints the baseline, the bump, the next version and the tag command for `release.scheme` |
 | `test small\|medium\|large` | Runs one size with its budget and its runner |
 | `sweep` | Prints the entropy checklist |
 | `hierarchy check\|labels\|templates` | The hierarchy spec commands R3, R5 and R6 |
@@ -636,7 +641,7 @@ Feature: Modular toggles and presets
 
 | ID | Task | Thread | Dependencies | Status | Reqs | Boundary | Check |
 |:---|:-----|:-------|:-------------|:-------|:-----|:---------|:------|
-| T1 | Add `schemas/ktemplate.schema.json`, the three presets and V1 to V9 | Build: harness | None | pending | D1, Validation | `schemas/`, `scripts/`, `test/` | `node --test test/` exits 0 on a fixture per V rule |
+| T1 | Add `schemas/ktemplate.schema.json`, the three presets and V1 to V9 | Build: harness | None | pending | D1, Validation | `schemas/`, `scripts/`, `test/` | `node --test test/small/*.test.mjs test/medium/*.test.mjs` exits 0 on a fixture per V rule |
 | T2 | Add `ktemplate.mjs` with `init`, `toggle`, `sync`, `check` and the ledger | Build: harness | T1 | pending | D4, D6, Z3 | `scripts/`, `test/` | E9 passes |
 | T3 | Add the reusable workflows and the tag release | Build: ci | None | pending | D2, S1, S2, S3 | `.github/workflows/`, `cliff.toml` | E3 passes, and `actionlint` exits 0 |
 | T4 | Add the caller renderer for `ci.yml` and the publish and docs callers | Build: harness | T2, T3 | pending | D5, Z1 | `scripts/`, `test/` | No rendered workflow matches `detect`, `hashFiles` or a toggle in `if:` |
@@ -666,8 +671,8 @@ Feature: Modular toggles and presets
 | # | Question | Blocks | Resolved |
 |:--|:---------|:-------|:---------|
 | 1 | P1: default preset for a new personal repo | `init` default | [x] `standard` |
-| 2 | P2: `steLint` value in `standard` | T1 | [x] `off` |
-| 3 | P3: legacy cutoff | T9 | [x] Migrate when next touched. No legacy fixes after 2027-03-01 |
+| 2 | P2: `steLint` value in `standard` | T1 | [x] `off` for new repos. The 15 retrofitted repos keep `ci` (2026-12-02) |
+| 3 | P3: legacy cutoff | T9 | [x] Replaced 2026-12-02: retrofit all 15 now. Calendar repos keep calver. No legacy fixes after 2027-03-01 |
 | 4 | P4: `Owner:` merge and tag limits | `t3Owner` adapter | [x] Merge, tag and prune. Never turn off fitness in kTemplate |
 | 5 | P5: first semver tag of kTemplate | T11 | [x] `v0.1.0` |
 | 6 | P6: history rewrite for the old leaks | Exit criteria | [x] Rewrite in T12 |

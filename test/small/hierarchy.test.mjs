@@ -54,10 +54,14 @@ test('a level in the wrong store fails', () => {
   assert.ok(validateHierarchy(doc).some((r) => r.includes('store')))
 })
 
-test('a level commit type fails', () => {
+test('epic and saga are valid commit types, and a repeated or odd type fails', () => {
   const doc = legacy()
+  assert.ok(doc.commitTypes.includes('epic') && doc.commitTypes.includes('saga'))
+  assert.deepEqual(validateHierarchy(doc), [])
   doc.commitTypes = [...doc.commitTypes, 'epic']
-  assert.ok(validateHierarchy(doc).some((r) => r.includes('"epic"')))
+  assert.ok(validateHierarchy(doc).some((r) => r.includes('repeated')))
+  doc.commitTypes = ['feat', 'Task']
+  assert.ok(validateHierarchy(doc).some((r) => r.includes('"Task"')))
 })
 
 test('an unknown level id fails', () => {

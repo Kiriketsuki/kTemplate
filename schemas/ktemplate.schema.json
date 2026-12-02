@@ -74,8 +74,31 @@
           ]
         },
         "release": {
-          "type": "boolean",
-          "default": true
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "scheme": {
+                  "enum": [
+                    "semver",
+                    "calver"
+                  ],
+                  "default": "semver",
+                  "description": "The tag form. semver is vX.Y.Z[-pre]. calver is vYY.MAJOR.MINOR.PATCH[suffix] and is for a repo that already has a calendar version line."
+                }
+              },
+              "required": [
+                "enabled"
+              ]
+            }
+          ]
         },
         "branching": {
           "enum": [

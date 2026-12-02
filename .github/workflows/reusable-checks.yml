@@ -68,7 +68,7 @@ jobs:
                     types=$(jq -r '(.commitTypes // []) | join(" ")' hierarchy.json)
                   fi
                   if [ -z "$types" ]; then
-                    types="feat fix refactor docs test chore perf ci hotfix release"
+                    types="feat fix refactor docs test chore perf ci hotfix release epic saga"
                   fi
                   alt=$(printf '%s' "$types" | tr -s ' ' '|')
                   re="^(${alt})(\([a-z0-9._/-]+\))?!?: [^ ].*"

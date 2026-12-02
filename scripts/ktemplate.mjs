@@ -16,13 +16,14 @@ import { MANIFEST_FILE, ManifestError, PRESET_NAMES, canonical, getAt, nodeAt, p
 import { AGENT_BLOCKS, CATALOG, FILES, HOOK_BLOCKS, OUTSIDE } from './lib/modules.mjs'
 import { sweep } from './lib/sweep.mjs'
 import { apply, plan } from './lib/sync.mjs'
+import { planRelease } from './lib/release.mjs'
 import { runSize } from './lib/testrun.mjs'
 
 const VERSION = '0.1.0'
 const HELP = `Usage: ktemplate <command> [options]
 
 Commands:
-  init --preset minimal|standard|agentic [--enable <module>]... [--disable <module>]... [--dry-run]
+  init --preset minimal|standard|agentic [--enable <module>]... [--disable <module>]... [--set <path>=<value>]... [--template-ref <tag>] [--force] [--dry-run]
   toggle <module> on|off|<value> [--force] [--dry-run]
   sync [--dry-run] [--force] [--prune-remote]
   check [--remote] [--history] [--json] [--only ${GROUPS.join(',')}] [--base <ref>]
@@ -39,11 +40,11 @@ Exit codes: 0 clean, 1 drift or a failed check, 2 bad input, 3 a hygiene hit.`
 class UsageError extends Error {}
 
 const VALUE_OPTS = new Set(['preset', 'base', 'only', 'worktree', 'cwd', 'template-ref', 'title', 'type'])
-const LIST_OPTS = new Set(['enable', 'disable'])
+const LIST_OPTS = new Set(['enable', 'disable', 'set'])
 
 function parseArgs(argv) {
   const positional = []
-  const options = { enable: [], disable: [] }
+  const options = { enable: [], disable: [], set: [] }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (!arg.startsWith('--')) {
@@ -106,6 +107,11 @@ function cmdInit(target, options) {
   let manifest = presetManifest(name, options['template-ref'])
   for (const m of options.enable) manifest = toggle(manifest, m, 'on')
   for (const m of options.disable) manifest = toggle(manifest, m, 'off')
+  for (const pair of options.set) {
+    const at = pair.indexOf('=')
+    if (at <= 0) throw new UsageError(`--set takes <path>=<value>, for example steLint=ci. Got "${pair}".`)
+    manifest = toggle(manifest, pair.slice(0, at), pair.slice(at + 1))
+  }
   manifest = { ...manifest, preset: name }
   const { errors } = validate(manifest)
   if (errors.length > 0) throw new ManifestError(errors)
@@ -148,13 +154,12 @@ function cmdToggle(target, [module, value], options) {
 
 function cmdRelease(target, options) {
   if (!options['dry-run']) throw new UsageError('release only runs with --dry-run. A person pushes the tag.')
-  const cliff = spawnSync('git', ['cliff', '--bumped-version'], { cwd: target, encoding: 'utf8' })
-  const last = spawnSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v*'], { cwd: target, encoding: 'utf8' })
-  const next = cliff.status === 0 ? cliff.stdout.trim() : null
-  const lines = [`last tag: ${last.status === 0 ? last.stdout.trim() : 'none'}`]
-  if (next === null) lines.push('next version: unknown, because git-cliff is not on the path')
-  else lines.push(`next version: ${next}`, `tag command: git tag -a ${next} -m ${next} && git push origin ${next}`)
-  return { code: 0, lines }
+  const raw = loadManifest(target)
+  const scheme = raw === null ? 'semver' : requireManifest(target).modules.release.scheme ?? 'semver'
+  const today = process.env.KTEMPLATE_TODAY ? new Date(`${process.env.KTEMPLATE_TODAY}T00:00:00Z`) : new Date()
+  if (Number.isNaN(today.getTime())) throw new UsageError('KTEMPLATE_TODAY must be a date such as 2027-01-05.')
+  const r = planRelease(target, scheme, today)
+  return { code: 0, lines: r.lines }
 }
 
 function cmdHierarchy(target, [sub, file]) {
@@ -191,6 +196,9 @@ async function main(argv) {
   const [command, ...rest] = positional
   if (options.version) return { code: 0, lines: [VERSION] }
   if (command === undefined || command === 'help' || options.help) return { code: command === undefined && !options.help ? 2 : 0, lines: [HELP] }
+  if (options.set.length > 0 && command !== 'init') {
+    throw new UsageError(`--set works with init only. To change one value after init, run: ktemplate toggle <path> <value>`)
+  }
   const target = targetOf(options)
   switch (command) {
     case 'init': return cmdInit(target, options)

@@ -28,7 +28,6 @@ const STORE_OF = Object.freeze({
   checklist: 'tasklist',
 })
 const BRANCH_RULES = Object.freeze(['always', 'optional', 'worktree', 'none'])
-const BANNED_COMMIT_TYPES = Object.freeze(['saga', 'epic'])
 const LABEL_RE = /^[a-z][a-z0-9-]*$/
 const COLOR_RE = /^[0-9a-fA-F]{6}$/
 
@@ -188,12 +187,13 @@ function findCycle(levels) {
   return null
 }
 
-// R12: the skin lists Conventional Commits types, without the level types.
+// R12: the skin lists the allowed commit and PR types. The owner's global
+// rules allow epic and saga, so the skins list them (2026-12-02, issue #27).
 function checkCommitTypes(types) {
   if (!Array.isArray(types) || types.length === 0) return ['"commitTypes" must be a non-empty list.']
   const reasons = []
   for (const t of types) {
-    if (BANNED_COMMIT_TYPES.includes(t)) reasons.push(`Commit type "${t}" names a level. Remove it.`)
+    if (typeof t !== 'string' || !/^[a-z]+$/.test(t)) reasons.push(`Commit type "${t}" must be lower-case letters.`)
   }
   if (new Set(types).size !== types.length) reasons.push('"commitTypes" has a repeated type.')
   return reasons
