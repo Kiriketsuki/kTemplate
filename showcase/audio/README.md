@@ -24,7 +24,7 @@ For UI feedback, copy the three [CC0 event sounds](../../assets/sound/README.md)
 
 One measure plays each of the 26 first-parent commits from `0c0249f` through `5d30c84`. The commit hash selects notes and shaker hits. The two version tags close the piece with a bell cadence. Use the slider to audition a commit or mute individual modules. **Simulate drift** detunes the choir and adds shaker hits.
 
-[Listen to the 75-second recording](media/ledger-fm.mp3) or [view the instrument](media/instrument.png). Measures 20 through 22 demonstrate drift. To render the recording as a WAV, run `node showcase/audio/render.mjs ledger.wav`.
+[Listen to the 75-second recording](media/ledger-fm.mp3) or [view the instrument](media/instrument.png). Measures 20 through 22 show drift. To render the recording as a WAV, run `node showcase/audio/render.mjs ledger.wav`.
 
 ## Volume II · Fleet Chorus
 
@@ -41,7 +41,7 @@ One measure plays each of the 26 first-parent commits from `0c0249f` through `5d
 
 During playback, select **Drifting**, choose a receiver and press **Sync**. That receiver returns to pitch while its neighbours keep beating. Change the intensity to bring percussion in or out. **Merge PR** plays a three-note stinger. **Push tag** plays five bells. Choose a module preset to hear the layers it enables. Select **Follow the score** in both state and intensity to restore the arrangement.
 
-The fleet state and operations are simulated. The station bank uses the [retrofit map](../../docs/retrofit/README.md) at `5d30c84`. It retains six wave sizes and assigns synthetic receivers R01 to R15. Commit hashes from Volume I select reply pitches. The six module tracks and three presets come from the module registry and manifest. Run `node showcase/audio/snapshot.mjs` with the v0.1.1 catalog to rebuild this snapshot.
+The score simulates the fleet state and operations. The station bank uses the [retrofit map](../../docs/retrofit/README.md) at `5d30c84`. It retains six wave sizes and assigns synthetic receivers R01 to R15. Commit hashes from Volume I select reply pitches. The six module tracks and three presets come from the module registry and manifest. Run `node showcase/audio/snapshot.mjs` with the v0.1.1 catalog to rebuild this snapshot.
 
 [Passing](media/fleet-passing.png) · [Drifting](media/fleet-drifting.png) · [Releasing](media/fleet-releasing.png)
 
